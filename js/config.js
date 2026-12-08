@@ -12,7 +12,7 @@ export const CONFIG = {
   minAge: 18,
   maxAge: 99,
   maxTraitLength: 40,
-  appName: "[Oyun Adı]",
+  appName: "Tek Kelime",
   subscriptionLabel: "Abonelik (99 TL/ay)",
 };
 
