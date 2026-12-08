@@ -1,0 +1,302 @@
+import { CONFIG, guessBudget } from "./config.js";
+import { traitLabel } from "./traits.js";
+import { chars, LETTERS, onlyTurkish, trLower, trUpper } from "./turkish.js";
+
+export const MARK = {
+  DOGRU: "dogru",
+  YANLIS: "yanlis",
+  YOK: "yok",
+};
+
+const RANK = { yok: 1, yanlis: 2, dogru: 3 };
+
+export function scoreWord(guess, answer) {
+  const g = chars(guess);
+  const a = chars(answer);
+  if (g.length !== a.length || g.length === 0) return null;
+  const marks = Array(g.length).fill(MARK.YOK);
+  const counts = Object.create(null);
+  for (const ch of a) counts[ch] = (counts[ch] || 0) + 1;
+  for (let i = 0; i < g.length; i += 1) {
+    if (g[i] === a[i]) {
+      marks[i] = MARK.DOGRU;
+      counts[g[i]] -= 1;
+    }
+  }
+  for (let i = 0; i < g.length; i += 1) {
+    if (marks[i] === MARK.DOGRU) continue;
+    if ((counts[g[i]] || 0) > 0) {
+      marks[i] = MARK.YANLIS;
+      counts[g[i]] -= 1;
+    }
+  }
+  return marks;
+}
+
+export function isSolved(marks) {
+  return Array.isArray(marks) && marks.length > 0 && marks.every((mark) => mark === MARK.DOGRU);
+}
+
+export function sameMarks(left, right) {
+  if (!left || !right || left.length !== right.length) return false;
+  return left.every((mark, index) => mark === right[index]);
+}
+
+export function keyColors(guesses) {
+  const best = {};
+  for (const guess of guesses || []) {
+    if (!guess.word || !guess.marks) continue;
+    for (let i = 0; i < guess.word.length; i += 1) {
+      const ch = guess.word[i];
+      const mark = guess.marks[i];
+      if (!best[ch] || RANK[mark] > RANK[best[ch]]) best[ch] = mark;
+    }
+  }
+  return best;
+}
+
+export function roundOver(state) {
+  if (!state.budget) return false;
+  if (state.players?.some((player) => player.solved)) return true;
+  return (state.guesses?.length || 0) >= state.budget;
+}
+
+export function nextTurnIndex(state, from) {
+  if (roundOver(state)) return null;
+  return 1 - from;
+}
+
+export function sıraPhrase(label) {
+  if (label === "Sen") return "Sıra sende.";
+  if (label === "Yapay zekâ") return "Sıra yapay zekâda.";
+  if (label === "Oyuncu 1") return "Sıra Oyuncu 1'de.";
+  if (label === "Oyuncu 2") return "Sıra Oyuncu 2'de.";
+  return `Sıra ${label}'de.`;
+}
+
+export function guessesLeft(player) {
+  return Math.max(0, player.budget - player.guesses.length);
+}
+
+export function assignBudgets(state) {
+  for (let i = 0; i < 2; i += 1) {
+    const opponent = state.players[1 - i];
+    state.players[i].budget = guessBudget(chars(opponent.secret).length);
+    state.players[i].guesses = [];
+    state.players[i].solved = false;
+  }
+}
+
+export function openedCount(player) {
+  return player?.opened?.length || 0;
+}
+
+export function closedBoxIndexes(player) {
+  const total = player?.profile?.order?.length || 0;
+  const opened = new Set(player?.opened || []);
+  const closed = [];
+  for (let index = 0; index < total; index += 1) {
+    if (!opened.has(index)) closed.push(index);
+  }
+  return closed;
+}
+
+export function openBox(state, solverIndex, boxIndex) {
+  const opponent = state.players[1 - solverIndex];
+  const order = opponent.profile?.order || [];
+  const index = Number(boxIndex);
+  if (!Number.isInteger(index) || index < 0 || index >= order.length) return null;
+  if (!Array.isArray(opponent.opened)) opponent.opened = [];
+  if (opponent.opened.includes(index)) return null;
+  opponent.opened.push(index);
+  const traitId = order[index];
+  const unlock = {
+    solver: solverIndex,
+    box: index + 1,
+    traitId,
+    label: traitLabel(traitId),
+    value: opponent.profile.values[traitId],
+  };
+  if (!state.roundUnlocks) state.roundUnlocks = [];
+  state.roundUnlocks.push(unlock);
+  state.justUnlocked = unlock;
+  return unlock;
+}
+
+function afterSharedGuess(state, solved) {
+  if (solved) {
+    state.notice = "Bildin!";
+    return;
+  }
+  if (state.guesses.length >= state.budget) {
+    state.notice = "Haklar bitti.";
+    return;
+  }
+  state.notice = `Bu kelime değil. ${sıraPhrase(state.players[1 - state.turn].label)}`;
+}
+
+export function commitGuess(state, raw, isValidWord, { review = true } = {}) {
+  if (!state.inputEnabled || state.review) return { ok: false, reason: "kapali" };
+  const player = state.players[state.turn];
+  const word = trUpper(String(raw || "").trim());
+  const expected = state.length;
+  if (chars(word).length !== expected) {
+    state.notice = `Kelime ${expected} harf olmalı.`;
+    state.shake = true;
+    return { ok: false, reason: "length" };
+  }
+  if (!onlyTurkish(word)) {
+    state.notice = "Yalnızca Türkçe harfler yaz.";
+    state.shake = true;
+    return { ok: false, reason: "letters" };
+  }
+  if (!isValidWord(word)) {
+    state.notice = "Bu kelime listede yok. Başka bir kelime dene.";
+    state.shake = true;
+    return { ok: false, reason: "dict" };
+  }
+  if ((state.guesses || []).some((guess) => guess.word === word)) {
+    state.notice = "Bunu zaten denedin.";
+    state.shake = true;
+    return { ok: false, reason: "repeat" };
+  }
+  const marks = scoreWord(word, state.secret);
+  state.guesses.push({ word, marks, by: state.turn });
+  state.typed = "";
+  state.shake = false;
+  state.inbox[state.turn] = null;
+  state.sentFlash = "";
+  const solved = isSolved(marks);
+  if (solved) player.solved = true;
+  afterSharedGuess(state, solved);
+  if (review) {
+    state.inputEnabled = false;
+    state.review = true;
+  }
+  return { ok: true, solved, unlock: null };
+}
+
+export function commitTimeout(state) {
+  if (!state.inputEnabled || state.review) return { ok: false };
+  state.guesses.push({ timeout: true, by: state.turn });
+  state.typed = "";
+  state.shake = false;
+  state.inbox[state.turn] = null;
+  state.sentFlash = "";
+  if (state.guesses.length >= state.budget) state.notice = "Süre bitti. Haklar da bitti.";
+  else state.notice = `Süre bitti. ${sıraPhrase(state.players[1 - state.turn].label)}`;
+  state.inputEnabled = false;
+  state.review = true;
+  return { ok: true };
+}
+
+export function todayKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function remainingGames(saved, date = new Date()) {
+  const key = todayKey(date);
+  if (!saved || saved.date !== key || !Number.isFinite(saved.count)) return CONFIG.dailyFreeGames;
+  return Math.max(0, CONFIG.dailyFreeGames - saved.count);
+}
+
+export function consumeGame(saved, date = new Date()) {
+  const key = todayKey(date);
+  const count = saved && saved.date === key && Number.isFinite(saved.count) ? saved.count : 0;
+  return { date: key, count: count + 1 };
+}
+
+export function normalizeProfile(draft, requiredIds) {
+  const sourceValues = draft?.values || {};
+  const ids = Array.isArray(requiredIds) && requiredIds.length
+    ? requiredIds
+    : (Array.isArray(draft?.order) ? draft.order : []);
+  const values = {};
+  for (const id of ids) {
+    const value = String(sourceValues[id] ?? "").trim();
+    if (!value) return { error: "Hepsini doldur." };
+    if ([...value].length > CONFIG.maxTraitLength) {
+      return { error: "Bir satır en fazla 40 harf olabilir." };
+    }
+    if (id === "yas") {
+      if (!/^\d{2}$/.test(value)) return { error: "Yaş 18 ile 99 arasında olmalı." };
+      const age = Number(value);
+      if (age < CONFIG.minAge || age > CONFIG.maxAge) {
+        return { error: "Yaş 18 ile 99 arasında olmalı." };
+      }
+    }
+    values[id] = id === "yas" ? String(Number(value)) : value;
+  }
+  if (!draft?.adult) return { error: "Devam etmek için 18+ onayını işaretle." };
+  if (!ids.length) return { error: "Hepsini doldur." };
+  return { profile: { order: ids.slice(), values, adult: true } };
+}
+
+export function pickGameTraits(profile, count = CONFIG.boxCount, rng = Math.random) {
+  const ids = [...(profile?.order || [])].filter((id) => String(profile.values?.[id] ?? "").trim());
+  for (let i = ids.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  return {
+    order: ids.slice(0, count),
+    values: profile?.values || {},
+    adult: Boolean(profile?.adult),
+    synthetic: Boolean(profile?.synthetic),
+    nick: profile?.nick || "",
+  };
+}
+
+export function formatTime(seconds) {
+  const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+  const minutes = Math.floor(safe / 60);
+  const rest = safe % 60;
+  return `${minutes}:${String(rest).padStart(2, "0")}`;
+}
+
+export function blankPlayer(label, ai, profile) {
+  return {
+    label,
+    ai: Boolean(ai),
+    profile: profile || null,
+    secret: "",
+    guesses: [],
+    solved: false,
+    budget: 0,
+    opened: [],
+  };
+}
+
+const NICK_BLOCK = ["amk", "orospu", "siktir", "yarak", "amcik", "pezevenk", "gavat", "kahpe"];
+const NICK_TAKEN = ["admin", "test", "yapayzeka"];
+
+export function checkNick(raw, taken = []) {
+  const nick = String(raw ?? "").trim();
+  const len = [...nick].length;
+  if (len < 3 || len > 15) return { error: "Rumuz 3 ile 15 harf olsun." };
+  const upper = trUpper(nick);
+  if (![...upper].every((ch) => LETTERS.has(ch) || ch >= "0" && ch <= "9")) {
+    return { error: "Yalnızca harf ve rakam kullan." };
+  }
+  const flat = trLower(nick);
+  if (NICK_BLOCK.some((word) => flat.includes(word))) {
+    return { error: "Bu rumuz uygun değil. Başka bir rumuz dene." };
+  }
+  const reserved = new Set([...NICK_TAKEN, ...taken].map((item) => trLower(item)).filter(Boolean));
+  if (reserved.has(flat)) return { error: "Bu rumuz alınmış. Başka bir rumuz dene." };
+  return { nick };
+}
+
+export function createPlayers(mode, humanProfile, aiProfileData) {
+  const mine = humanProfile?.nick || (mode === "ai" ? "Sen" : "Oyuncu 1");
+  if (mode === "ai") {
+    return [
+      blankPlayer(mine, false, humanProfile),
+      blankPlayer("Yapay zekâ", true, aiProfileData),
+    ];
+  }
+  return [blankPlayer(mine, false, humanProfile), blankPlayer("Oyuncu 2", false, null)];
+}
