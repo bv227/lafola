@@ -1,0 +1,17 @@
+{
+  "name": "[Oyun Adı]",
+  "short_name": "[Oyun Adı]",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F4F7FB",
+  "theme_color": "#F4F7FB",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
