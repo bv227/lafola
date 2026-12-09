@@ -1,7 +1,3 @@
-const GOLD = ["#F6E27A", "#E8B84A", "#FFF4C2", "#D4A017"];
-const SILVER = ["#E4EAF0", "#C5D0DC", "#9AABBC", "#D8E0E8"];
-const GREEN = ["#8CC3A8", "#C9EBD9", "#5E9E7E", "#E5F6EC"];
-
 let pending = 0;
 let frame = 0;
 let canvas = null;
@@ -15,12 +11,33 @@ export function clearDust() {
   canvas = null;
 }
 
-export function dustForFinder(local) {
-  sprinkle(local ? GOLD : SILVER, ".secret-row", { duration: 1500, count: 26, mode: "fall" });
+export function dustForFinder(color) {
+  sprinkle(shades(color), ".secret-row", { duration: 1900, count: 72, mode: "fall" });
 }
 
-export function dustForBox() {
-  sprinkle(GREEN, ".gift", { duration: 1100, delay: 480, count: 18, mode: "burst" });
+export function dustForBox(color) {
+  sprinkle(shades(color || "#F7F6FA"), ".gift", { duration: 1700, delay: 200, count: 48, mode: "burst" });
+}
+
+function shades(hex) {
+  const base = safeHex(hex);
+  return [base, mix(base, "#ffffff", 0.4), mix(base, "#ffffff", 0.72), "#ffffff"];
+}
+
+function safeHex(hex) {
+  return /^#[0-9a-fA-F]{6}$/.test(String(hex || "")) ? String(hex) : "#3B82F6";
+}
+
+function mix(hex, other, amount) {
+  const a = rgb(hex);
+  const b = rgb(other);
+  const channel = (index) => Math.round(a[index] + (b[index] - a[index]) * amount);
+  return `rgb(${channel(0)}, ${channel(1)}, ${channel(2)})`;
+}
+
+function rgb(hex) {
+  const value = hex.replace("#", "");
+  return [0, 2, 4].map((start) => parseInt(value.slice(start, start + 2), 16) || 255);
 }
 
 function sprinkle(colors, selector, options) {
@@ -39,7 +56,7 @@ function spawn(target, colors, { duration, count, mode }) {
   canvas?.remove();
   const rect = target.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
-  const pad = 22;
+  const pad = 56;
   const width = rect.width + pad * 2;
   const height = rect.height + pad * 2;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -62,25 +79,26 @@ function spawn(target, colors, { duration, count, mode }) {
     const t = (now - started) / 1000;
     ctx.clearRect(0, 0, width, height);
     let alive = false;
-    for (const speck of specks) {
-      const age = t - speck.delay;
+    for (const item of specks) {
+      const age = t - item.delay;
       if (age < 0) {
         alive = true;
         continue;
       }
-      if (age > speck.life) continue;
+      if (age > item.life) continue;
       alive = true;
-      const fade = 1 - age / speck.life;
-      ctx.globalAlpha = Math.max(0, fade);
-      ctx.fillStyle = speck.color;
+      const fade = 1 - age / item.life;
+      const twinkle = 0.55 + 0.45 * Math.abs(Math.sin(age * 16 + item.phase));
+      const x = item.x + item.vx * age;
+      const y = item.y + item.vy * age + item.g * age * age;
+      ctx.fillStyle = item.color;
+      ctx.globalAlpha = Math.max(0, fade * twinkle * 0.4);
       ctx.beginPath();
-      ctx.arc(
-        speck.x + speck.vx * age,
-        speck.y + speck.vy * age + speck.g * age * age,
-        speck.size,
-        0,
-        Math.PI * 2,
-      );
+      ctx.arc(x, y, item.size * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = Math.max(0, fade * twinkle);
+      ctx.beginPath();
+      ctx.arc(x, y, item.size, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -96,30 +114,33 @@ function spawn(target, colors, { duration, count, mode }) {
 
 function speck(width, height, pad, rect, colors, mode) {
   const color = colors[Math.floor(Math.random() * colors.length)];
+  const phase = Math.random() * Math.PI * 2;
   if (mode === "burst") {
     const angle = Math.random() * Math.PI * 2;
-    const speed = 16 + Math.random() * 46;
+    const speed = 28 + Math.random() * 70;
     return {
       x: width / 2,
       y: height / 2,
       vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 8,
-      g: 18,
-      life: 0.55 + Math.random() * 0.45,
-      delay: Math.random() * 0.12,
-      size: 1.2 + Math.random() * 1.8,
+      vy: Math.sin(angle) * speed - 12,
+      g: 22,
+      life: 0.8 + Math.random() * 0.7,
+      delay: Math.random() * 0.18,
+      size: 2.8 + Math.random() * 3.4,
       color,
+      phase,
     };
   }
   return {
-    x: pad + Math.random() * rect.width,
+    x: pad * 0.35 + Math.random() * (rect.width + pad),
     y: Math.random() * pad,
-    vx: (Math.random() - 0.5) * 14,
-    vy: 16 + Math.random() * 28,
-    g: 8,
-    life: 0.7 + Math.random() * 0.6,
-    delay: Math.random() * 0.35,
-    size: 1.1 + Math.random() * 1.7,
+    vx: (Math.random() - 0.5) * 28,
+    vy: 22 + Math.random() * 46,
+    g: 10,
+    life: 0.9 + Math.random() * 0.8,
+    delay: Math.random() * 0.45,
+    size: 2.6 + Math.random() * 3.6,
     color,
+    phase,
   };
 }

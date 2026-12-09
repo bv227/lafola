@@ -3,14 +3,20 @@
   "short_name": "Laf Ola",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#F4F7FB",
-  "theme_color": "#F4F7FB",
+  "background_color": "#F7F6FA",
+  "theme_color": "#1B2A4A",
   "lang": "tr",
   "icons": [
     {
-      "src": "favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "assets/logo/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/logo/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
     }
   ]

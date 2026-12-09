@@ -1773,15 +1773,55 @@ html.in-game .tile.yok { background: #d9dde3; border-color: #d9dde3; color: #1f2
 }
 
 .home-top { display: flex; align-items: center; gap: 10px; }
-.home-title { min-width: 0; }
-.home-title h1 { margin: 0; }
-.slogan {
-  margin: 2px 0 0;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.2;
-  color: #5c6b7a;
+.home-brand { text-align: center; margin: 8px 0 14px; }
+.home-logo {
+  display: block;
+  width: clamp(220px, 70vw, 280px);
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
 }
+.home-score {
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #1b2a4a;
+}
+.score-pop {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  top: 28%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  max-width: 90vw;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-shadow: 0 2px 0 #fff;
+  pointer-events: none;
+}
+.score-pop-line {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.nick-pick { display: flex; gap: 10px; align-items: flex-end; }
+.nick-field { flex: 1 1 auto; min-width: 0; }
+.swatches { flex: none; }
+.swatches p { margin: 0 0 4px; font-size: 13px; font-weight: 800; }
+.swatch-row { display: grid; grid-template-columns: repeat(4, 28px); gap: 6px; }
+.swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: inset 0 0 0 1px rgba(29, 43, 58, 0.25);
+  padding: 0;
+}
+.swatch.on { box-shadow: 0 0 0 3px #1b2a4a; }
 
 .len-btn.on { box-shadow: inset 0 0 0 3px #2f5d8c; }
 
