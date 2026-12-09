@@ -29,6 +29,14 @@ jobs:
             rm "$f"
           done
           ls -la fonts
+      - name: Decode binary logo files
+        run: |
+          for f in assets/enc/*.b64; do
+            out="assets/logo/$(basename "$f" .b64)"
+            base64 -d "$f" > "$out"
+          done
+          rm -rf assets/enc
+          ls -la assets/logo
       - name: Rebuild words.json from gzip+base64 parts
         run: |
           cat data/enc/words.json.gz.b64.part* | base64 -d | gunzip > data/words.json
