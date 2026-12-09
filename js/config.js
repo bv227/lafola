@@ -1,4 +1,4 @@
-import { TRAITS } from "./traits.js?v=16";
+import { TRAITS } from "./traits.js?v=17";
 
 export const CONFIG = {
   guessesPerWord: 10,
@@ -14,7 +14,7 @@ export const CONFIG = {
   minAge: 18,
   maxAge: 99,
   maxTraitLength: 40,
-  appName: "Tek Kelime",
+  appName: "Laf Ola",
   subscriptionLabel: "Abonelik (99 TL/ay)",
 };
 
