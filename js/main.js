@@ -18,18 +18,23 @@ import {
 } from "./logic.js";
 import {
   loadAccount,
+  loadBlocks,
   loadDaily,
-  loadKeyboardMode,
+  loadGames,
   loadProfile,
+  loadSettings,
   loadTutorialSeen,
   saveAccount,
+  saveBlocks,
   saveDaily,
-  saveKeyboardMode,
+  saveGames,
   saveProfile,
+  saveSettings,
   saveTutorialSeen,
 } from "./storage.js";
 import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js";
-import { chars, KEYBOARD, LETTERS, trUpper } from "./turkish.js";
+import { playBox, playChime, playDelete, playKey, unlockAudio } from "./sound.js";
+import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js";
 import { commonWords, dictionaryReady, ingestWords, isValidWord, openerFor, wordsOf } from "./words.js";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
@@ -113,7 +118,10 @@ const state = {
   turnHint: "",
   dealt: false,
   finalePhase: "done",
-  keyboardMode: "side",
+  settings: { sound: true, layout: "q", chatRandom: true, chatInvite: true },
+  menuOpen: false,
+  pendingMode: null,
+  confirm: null,
   dailyLeft: CONFIG.dailyFreeGames,
 };
 
@@ -191,6 +199,14 @@ function screenHTML() {
   switch (state.screen) {
     case "tutorial": return tutorialHTML();
     case "home": return homeHTML();
+    case "games": return gamesHTML();
+    case "newgame": return newGameHTML();
+    case "invite": return inviteHTML();
+    case "soon": return soonHTML();
+    case "rules": return rulesHTML();
+    case "settings": return settingsHTML();
+    case "contact": return contactHTML();
+    case "password": return passwordHTML();
     case "limit": return limitHTML();
     case "signup": return signupHTML();
     case "code": return codeHTML();
@@ -244,37 +260,182 @@ function tutorialHTML() {
 
 function homeHTML() {
   state.dailyLeft = remainingGames(loadDaily());
+  const waiting = loadGames().some((game) => game.yourTurn && game.status === "open");
   return `<section class="screen" data-testid="home">
-    <p class="eyebrow">Prototip</p>
-    <h1>${esc(CONFIG.appName)}</h1>
-    <section class="rules" aria-label="Oyun">
-      ${HOME_LEAD.map((line) => `<p>${esc(line)}</p>`).join("")}
-    </section>
-    <section class="card" aria-label="Nasıl oynanır">
-      <h2>Nasıl oynanır?</h2>
-      <p><strong>1.</strong> Bir uzunluk seç: 5, 6, 7 ya da 8.</p>
-      <p><strong>2.</strong> Sistem bir kelime saklar. İkiniz de onu ararsınız. Her kelime için ${CONFIG.guessesPerWord} tahmin vardır.</p>
-      <p><strong>3.</strong> Kelimeyi bulan, rakibin kapalı bir kutusunu seçer. 5 kutu açılınca oyun biter. İstersen daha erken bırakabilirsin.</p>
-      ${colorHelpHTML()}
-    </section>
-    <button type="button" class="mode" data-action="mode" data-mode="ai" data-testid="mode-ai">
-      <span class="mode-kicker">Hemen dene</span>
-      <span class="mode-title">Yapay zekâyla oyna</span>
-      <span class="mode-sub">Hesap gerekmez. Rakip yapay zekâdır. Gerçek bir kişi değildir.</span>
+    <div class="home-top">
+      <button type="button" class="icon-btn" data-action="menu" aria-label="Menü">☰</button>
+      <h1>${esc(CONFIG.appName)}</h1>
+    </div>
+    <p>Bir kelime saklanır. İkiniz de onu ararsınız. Hesap olmadan yapay zekâyla deneyebilirsin.</p>
+    <button type="button" class="mode" data-action="open-new" data-testid="new-game">
+      <span class="mode-title">Yeni Oyun</span>
+      <span class="mode-sub">Nasıl oynayacağını seç.</span>
     </button>
-    <button type="button" class="mode mode-quiet" data-action="mode" data-mode="human" data-testid="mode-human">
-      <span class="mode-kicker">Aynı telefon</span>
-      <span class="mode-title">Gerçek kişiyle oyna</span>
-      <span class="mode-sub">İki kişi bu telefonda sıra sıra oynar. Hesap gerekir. İki ayrı telefon bu denemede bağlanmaz.</span>
+    <button type="button" class="mode mode-quiet" data-action="open-games" data-testid="my-games">
+      <span class="mode-title">Oyunlarım ${waiting ? `<i class="badge">Sıra sende</i>` : ""}</span>
+      <span class="mode-sub">Açık oyunların burada durur.</span>
     </button>
     <p class="daily">Bugün ${CONFIG.dailyFreeGames} ücretsiz oyun · <strong>${state.dailyLeft} kaldı</strong></p>
-    <p class="subnote">${esc(CONFIG.subscriptionLabel)} — bu prototipte ödeme alınmaz.</p>
-    <p class="legal">Gerçek uygulamada kimlik doğrulama ve 18 yaş sınırı zorunludur. Bu prototipte doğrulama yoktur.</p>
-    <div class="home-links">
-      <button type="button" class="text-btn" data-action="open-tutorial">Nasıl oynanır</button>
-      <button type="button" class="text-btn" data-action="edit-profile">Profilim</button>
-    </div>
+    ${state.menuOpen ? menuHTML() : ""}
   </section>`;
+}
+
+function menuHTML() {
+  return `<div class="modal" data-testid="menu"><div class="card">
+    <h2>Menü</h2>
+    <button type="button" class="btn peach" data-action="open-rules">Kurallar</button>
+    <button type="button" class="btn peach" data-action="open-tutorial">Nasıl Oynanır</button>
+    <button type="button" class="btn peach" data-action="open-settings">Ayarlar</button>
+    <button type="button" class="btn peach" data-action="open-contact">Bize Ulaşın</button>
+    <button type="button" class="text-btn" data-action="close-menu">Kapat</button>
+  </div></div>`;
+}
+
+function newGameHTML() {
+  return `<section class="screen" data-testid="newgame">
+    <h1>Yeni Oyun</h1>
+    <button type="button" class="mode mode-quiet" data-action="pick-mode" data-mode="random">
+      <span class="mode-title">Rastgele eşleş</span>
+      <span class="mode-sub">Rahat mod. Hamle süresi 24 saat ya da 12 saat.</span>
+    </button>
+    <button type="button" class="mode mode-quiet" data-action="pick-mode" data-mode="fast">
+      <span class="mode-title">Hızlı oyun</span>
+      <span class="mode-sub">Canlı oyun. Her tahmin 30 saniye.</span>
+    </button>
+    <button type="button" class="mode mode-quiet" data-action="pick-mode" data-mode="invite">
+      <span class="mode-title">Rumuzla davet et</span>
+      <span class="mode-sub">Bir rumuz yaz. Davet bu denemede karşıya gitmez.</span>
+    </button>
+    <button type="button" class="mode" data-action="pick-mode" data-mode="ai" data-testid="mode-ai">
+      <span class="mode-title">Yapay zekâya karşı</span>
+      <span class="mode-sub">Hesap gerekmez. Hemen oynanır.</span>
+    </button>
+    <button type="button" class="mode mode-quiet" data-action="pick-mode" data-mode="human" data-testid="mode-human">
+      <span class="mode-title">Aynı telefonda oyna</span>
+      <span class="mode-sub">İki kişi bu telefonda sıra sıra oynar. İki telefon bağlanmaz.</span>
+    </button>
+    <button type="button" class="text-btn" data-action="home">Geri</button>
+  </section>`;
+}
+
+function gamesHTML() {
+  const games = loadGames();
+  const rows = games.length
+    ? games.map((game) => `<button type="button" class="mode mode-quiet" data-action="open-saved" data-id="${esc(game.id)}">
+        <span class="mode-title">${esc(game.title)} ${game.yourTurn && game.status === "open" ? `<i class="badge">Sıra sende</i>` : ""}</span>
+        <span class="mode-sub">${esc(game.note || "")}</span>
+      </button>`).join("")
+    : `<p>Açık oyun yok. Yeni Oyun ile başla.</p>`;
+  return `<section class="screen" data-testid="games">
+    <h1>Oyunlarım</h1>
+    ${rows}
+    <button type="button" class="text-btn" data-action="home">Geri</button>
+  </section>`;
+}
+
+function inviteHTML() {
+  return `<section class="screen" data-testid="invite">
+    <h1>Rumuzla davet et</h1>
+    <p>Karşı tarafın rumuzunu yaz. Bu denemede davet gitmez.</p>
+    <form id="invite-form">
+      <label for="invite-nick">Rumuz</label>
+      <input id="invite-nick" type="text" maxlength="15" autocomplete="off">
+      <p class="notice">${esc(state.notice)}</p>
+      <button type="submit" class="btn">Davet et</button>
+    </form>
+    <button type="button" class="text-btn" data-action="open-new">Geri</button>
+  </section>`;
+}
+
+function soonHTML() {
+  const text = state.pendingMode === "fast"
+    ? "Hızlı oyun yakında. Canlı oyunda her tahmin 30 saniye sürer."
+    : "Rastgele eşleşme yakında. Rahat modda hamle süresi 24 saat ya da 12 saat olur.";
+  return `<section class="screen" data-testid="soon">
+    <h1>Yakında</h1>
+    <p>${esc(text)}</p>
+    <p>Şimdilik yapay zekâya karşı oynayabilirsin.</p>
+    <button type="button" class="btn" data-action="pick-mode" data-mode="ai">Yapay zekâya karşı</button>
+    <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+  </section>`;
+}
+
+function rulesHTML() {
+  return `<section class="screen" data-testid="rules">
+    <h1>Kurallar</h1>
+    ${HOME_LEAD.map((line) => `<p>${esc(line)}</p>`).join("")}
+    <p>Kelimeyi bulan, rakibin kapalı bir kutusunu seçer. 5 kutu açılınca oyun biter.</p>
+    ${colorHelpHTML()}
+    <button type="button" class="text-btn" data-action="home">Geri</button>
+  </section>`;
+}
+
+function settingsHTML() {
+  const settings = state.settings || loadSettings();
+  const account = loadAccount();
+  const profile = loadProfile();
+  return `<section class="screen" data-testid="settings">
+    <h1>Ayarlar</h1>
+    <p class="lead">Klavye</p>
+    <div class="segment">
+      <button type="button" class="len-btn ${settings.layout !== "f" ? "on" : ""}" data-action="set-layout" data-layout="q">Q</button>
+      <button type="button" class="len-btn ${settings.layout === "f" ? "on" : ""}" data-action="set-layout" data-layout="f">F</button>
+    </div>
+    <label class="check"><input type="checkbox" data-action="set-sound" ${settings.sound ? "checked" : ""}><span>Ses</span></label>
+    <label class="check"><input type="checkbox" data-action="set-chat" data-chat="random" ${settings.chatRandom ? "checked" : ""}><span>Rastgele oyunlarda sohbet</span></label>
+    <label class="check"><input type="checkbox" data-action="set-chat" data-chat="invite" ${settings.chatInvite ? "checked" : ""}><span>Davet oyunlarında sohbet</span></label>
+    <p class="fine">Sohbet oyun sırasında kapalı kalır. Yalnızca emoji gider. Bu anahtarlar ilerisi içindir.</p>
+    <div class="card">
+      <h2>Hesap</h2>
+      <p>Rumuz: <strong>${esc(profile?.nick || "Yok")}</strong></p>
+      <p>E-posta: <strong>${esc(account?.email || "Yok")}</strong></p>
+      <button type="button" class="btn peach" data-action="edit-profile">Rumuzu değiştir</button>
+      <button type="button" class="btn peach" data-action="open-password">Şifre değiştir</button>
+      <button type="button" class="text-btn" data-action="delete-account">Hesabımı sil</button>
+    </div>
+    <button type="button" class="text-btn" data-action="home">Geri</button>
+    ${confirmHTML()}
+  </section>`;
+}
+
+function passwordHTML() {
+  return `<section class="screen" data-testid="password">
+    <h1>Şifre değiştir</h1>
+    <p>Bu bir denemedir. Şifre kaydedilmez.</p>
+    <form id="password-form">
+      <label for="pass1">Yeni şifre</label>
+      <input id="pass1" type="password" maxlength="40" autocomplete="new-password">
+      <label for="pass2">Yeniden</label>
+      <input id="pass2" type="password" maxlength="40" autocomplete="new-password">
+      <p class="notice">${esc(state.notice)}</p>
+      <button type="submit" class="btn">Kaydet</button>
+    </form>
+    <button type="button" class="text-btn" data-action="open-settings">Geri</button>
+  </section>`;
+}
+
+function contactHTML() {
+  return `<section class="screen" data-testid="contact">
+    <h1>Bize Ulaşın</h1>
+    <p>Bu denemede mesaj gitmez. Yine de notunu yazabilirsin.</p>
+    <form id="contact-form">
+      <label for="note">Notun</label>
+      <input id="note" type="text" maxlength="80" autocomplete="off">
+      <p class="notice">${esc(state.notice)}</p>
+      <button type="submit" class="btn">Gönder</button>
+    </form>
+    <button type="button" class="text-btn" data-action="home">Geri</button>
+  </section>`;
+}
+
+function confirmHTML() {
+  if (!state.confirm) return "";
+  return `<div class="modal"><div class="card">
+    <h2>${esc(state.confirm.title)}</h2>
+    <p>${esc(state.confirm.body)}</p>
+    <button type="button" class="btn" data-action="confirm-yes">Evet</button>
+    <button type="button" class="btn peach" data-action="confirm-no">Vazgeç</button>
+  </div></div>`;
 }
 
 function limitHTML() {
@@ -427,9 +588,8 @@ function gameHTML() {
   const seconds = state.inputEnabled ? timeLeft() : timeLeft() || CONFIG.turnSeconds;
   const low = state.inputEnabled && seconds <= 10;
   const colors = keyColors(state.guesses);
-  const side = state.keyboardMode !== "bottom";
   const keysOn = state.inputEnabled && !state.thinking;
-  return `<section class="screen screen-game ${side ? "kb-side-mode" : "kb-bottom-mode"}" data-testid="game">
+  return `<section class="screen screen-game kb-bottom-mode" data-testid="game">
     <header class="playbar">
       ${state.turnHint ? `<p class="turn-toast" role="status">${esc(state.turnHint)}</p>` : ""}
       <div class="play-people">
@@ -452,9 +612,8 @@ function gameHTML() {
         ${secretRowHTML()}
         <div class="guess-list" data-testid="guesses">${boardHTML()}</div>
       </div>
-      ${side ? sideKeyboardHTML(colors, keysOn) : ""}
     </div>
-    ${side ? "" : `<div class="dock">${bottomKeyboardHTML(colors, keysOn)}</div>`}
+    <div class="dock">${bottomKeyboardHTML(colors, keysOn)}</div>
     ${state.emojiOpen ? emojiPanel() : ""}
     ${state.helpOpen ? helpPanel() : ""}
     ${state.traitTip ? traitSheetHTML() : ""}
@@ -597,7 +756,7 @@ function roundHTML() {
     <p class="round-word">${esc(state.secret)}</p>
     ${scoreStackHTML()}
     <p class="lead">${esc(boxSentence())}</p>
-    <button type="button" class="btn" data-action="continue-yes">Devam</button>
+    <button type="button" class="btn" data-action="continue-yes" data-testid="continue">Devam (${state.continueLeft ?? 12})</button>
     <button type="button" class="text-btn" data-action="continue-no">Oyunu bitir</button>
     ${quitBox()}
   </section>`;
@@ -637,9 +796,27 @@ function scoreStackHTML() {
   const mine = openedCount(right);
   const theirs = openedCount(left);
   return `<div class="score-stack" data-testid="score">
-    <p><span class="score-name">${esc(left.label)}</span><span class="hboxes">${scoreGifts(0)}</span><strong>${mine}</strong></p>
-    <p><span class="score-name">${esc(right.label)}</span><span class="hboxes">${scoreGifts(1)}</span><strong>${theirs}</strong></p>
+    <div class="score-person">
+      <p><span class="score-name">${esc(left.label)}</span><span class="hboxes">${scoreGifts(0)}</span><strong>${mine}</strong></p>
+      <div class="pills">${traitPills(left)}</div>
+    </div>
+    <div class="score-person">
+      <p><span class="score-name">${esc(right.label)}</span><span class="hboxes">${scoreGifts(1)}</span><strong>${theirs}</strong></p>
+      <div class="pills">${traitPills(right)}</div>
+    </div>
   </div>`;
+}
+
+function traitPills(player) {
+  const order = player?.profile?.order || [];
+  const values = player?.profile?.values || {};
+  const opened = player?.opened || [];
+  if (!opened.length) return `<span class="pill quiet">Henüz yok</span>`;
+  return opened.map((index) => {
+    const id = order[index];
+    if (!id) return "";
+    return `<span class="pill">${esc(traitLabel(id))}: ${esc(values[id] || "")}</span>`;
+  }).join("");
 }
 
 function scoreLineHTML() {
@@ -750,28 +927,17 @@ function keyButton(ch, colors) {
   return `<button type="button" class="key ${mark}" data-action="key" data-key="${ch}" aria-label="${esc(ch)}${mark ? `. ${COLOR_NAME[mark]}` : ""}">${ch}</button>`;
 }
 
-function keyboardActions(toMode) {
-  const label = toMode === "bottom" ? "Alt" : "Yan";
-  const name = toMode === "bottom" ? "Alt klavye" : "Yan klavye";
-  return `<button type="button" class="key mode-toggle" data-action="keyboard-mode" aria-label="${name}">${label}</button>
-    <button type="button" class="key gir action" data-action="key" data-key="GIR">Gir</button>
-    <button type="button" class="key sil action" data-action="key" data-key="SIL" aria-label="Sil">⌫ Sil</button>`;
-}
-
-function sideKeyboardHTML(colors, enabled) {
-  return `<div class="kb kb-side ${enabled ? "" : "disabled"}" data-testid="keyboard">
-    <div class="kb-alpha">${ALPHA.map((ch) => keyButton(ch, colors)).join("")}</div>
-    <div class="kb-actions">${keyboardActions("bottom")}</div>
-  </div>`;
-}
-
 function bottomKeyboardHTML(colors, enabled) {
+  const layout = state.settings?.layout === "f" ? KEYBOARD_F : KEYBOARD_Q;
   const row = (keys) => `<div class="kb-row">${keys.map((ch) => keyButton(ch, colors)).join("")}</div>`;
   return `<div class="kb kb-bottom ${enabled ? "" : "disabled"}" data-testid="keyboard">
-    ${row(KEYBOARD[0])}
-    ${row(KEYBOARD[1])}
-    ${row(KEYBOARD[2])}
-    <div class="kb-row kb-actions">${keyboardActions("side")}</div>
+    ${row(layout[0])}
+    ${row(layout[1])}
+    ${row(layout[2])}
+    <div class="kb-row kb-actions">
+      <button type="button" class="key sil action" data-action="key" data-key="SIL" aria-label="Sil">Sil</button>
+      <button type="button" class="key gir action" data-action="key" data-key="GIR">Gönder</button>
+    </div>
   </div>`;
 }
 
@@ -798,9 +964,18 @@ function traitSheetHTML() {
     if (!opened.has(index)) return `<li>${index + 1}. Kapalı</li>`;
     return `<li><strong>${esc(traitLabel(id))}:</strong> ${esc(player.profile.values[id])}</li>`;
   }).join("");
+  const rival = state.traitTip?.who === 1;
+  const tools = rival ? `<div class="sheet-tools">
+      <button type="button" class="btn peach" data-action="rival-add">Ekle</button>
+      <button type="button" class="btn peach" data-action="rival-block">Engelle</button>
+      <button type="button" class="btn peach" data-action="rival-report">Şikayet et</button>
+      <button type="button" class="text-btn" data-action="rival-remove">Sil</button>
+    </div>` : "";
   return `<div class="pop sheet" data-testid="trait-tip">
     <p>${esc(aboutWhom(player.label))}</p>
     <ul class="plain">${items || "<li>Kapalı</li>"}</ul>
+    ${tools}
+    ${confirmHTML()}
     <button type="button" class="btn" data-action="close-pop">Kapat</button>
   </div>`;
 }
@@ -964,7 +1139,23 @@ function openGuessScreen() {
   state.emojiOpen = false;
   showTurnHint();
   armTimer();
+  rememberGame();
   render();
+}
+
+function rememberGame() {
+  if (!state.mode) return;
+  if (!state.gameId) state.gameId = `g${Date.now()}`;
+  const games = loadGames().filter((game) => game.id !== state.gameId);
+  games.unshift({
+    id: state.gameId,
+    mode: state.mode,
+    title: state.mode === "ai" ? "Yapay zekâ" : (state.players[1]?.label || "Aynı telefon"),
+    note: `${state.length} harf`,
+    yourTurn: state.turn === 0,
+    status: "open",
+  });
+  saveGames(games.slice(0, 12));
 }
 
 function pickSystemWord(length) {
@@ -1013,6 +1204,7 @@ function afterGuess() {
   if (roundOver(state)) {
     const winner = state.players.findIndex((player) => player.solved);
     if (winner >= 0) {
+      playChime();
       const closed = closedBoxIndexes(state.players[1 - winner]);
       if (closed.length === 0) {
         showRound();
@@ -1061,6 +1253,7 @@ function openReveal(unlock) {
   const token = state.revealToken + 1;
   state.revealToken = token;
   buzz();
+  playBox();
   render();
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   revealTimer = setTimeout(() => {
@@ -1086,8 +1279,13 @@ function ensureConsumed() {
 function onChooseLength(n) {
   const length = Number(n);
   if (![5, 6, 7, 8].includes(length)) return;
-  if (!ensureConsumed()) return;
   state.length = length;
+  if (state.mode === "random" || state.mode === "fast") {
+    state.screen = "soon";
+    render();
+    return;
+  }
+  if (!ensureConsumed()) return;
   state.screen = "matching";
   render();
 }
@@ -1136,6 +1334,7 @@ async function startAi() {
   clearTimer();
   state.deadline = Date.now() + CONFIG.turnSeconds * 1000;
   showTurnHint();
+  rememberGame();
   render();
   const tick = setInterval(() => {
     const el = document.getElementById("timer");
@@ -1175,14 +1374,38 @@ async function startAi() {
   afterGuess();
 }
 
+function clearContinueTimer() {
+  if (state.continueTimer) clearTimeout(state.continueTimer);
+  state.continueTimer = null;
+}
+
+function tickContinue() {
+  if (state.screen !== "round") return;
+  const left = Math.max(0, Math.ceil((state.continueDeadline - Date.now()) / 1000));
+  state.continueLeft = left;
+  const button = document.querySelector("[data-testid='continue']");
+  if (button) button.textContent = `Devam (${left})`;
+  if (left <= 0) {
+    onContinue(true);
+    return;
+  }
+  state.continueTimer = setTimeout(tickContinue, 250);
+}
+
 function showRound() {
+  clearContinueTimer();
   state.askPlayer = state.turn;
   state.continueAnswers = [null, null];
+  state.continueDeadline = Date.now() + 12000;
+  state.continueLeft = 12;
   state.screen = "round";
   render();
+  tickContinue();
 }
 
 function onContinue(yes) {
+  clearContinueTimer();
+  state.continueDeadline = 0;
   const who = state.askPlayer;
   state.continueAnswers[who] = yes;
   if (!yes || allBoxesOpened()) {
@@ -1280,6 +1503,7 @@ function goHome() {
   clearTimeout(revealTimer);
   clearTimer();
   state.screen = "home";
+  state.menuOpen = false;
   state.mode = null;
   state.players = [];
   state.pass = null;
@@ -1464,6 +1688,7 @@ function onKeyAction(key) {
     return;
   }
   if (key === "SIL") {
+    playDelete();
     if (state.cursor >= 0) state.slots[state.cursor] = "";
     else {
       let last = -1;
@@ -1477,6 +1702,7 @@ function onKeyAction(key) {
     return;
   }
   if (!LETTERS.has(key)) return;
+  playKey();
   let index = state.cursor;
   if (index < 0) index = state.slots.findIndex((ch) => !ch);
   if (index < 0) return;
@@ -1580,6 +1806,76 @@ function finishTutorial() {
   render();
 }
 
+function onInvite(event) {
+  event.preventDefault();
+  const result = checkNick(document.getElementById("invite-nick")?.value || "", []);
+  if (result.error) {
+    state.notice = result.error;
+    render();
+    return;
+  }
+  const blocked = loadBlocks().some((name) => name.toLocaleLowerCase("tr-TR") === result.nick.toLocaleLowerCase("tr-TR"));
+  if (blocked) {
+    state.notice = "Bu kişi engelli. Eşleşmez.";
+    render();
+    return;
+  }
+  const games = loadGames();
+  games.unshift({
+    id: `inv${Date.now()}`,
+    mode: "invite",
+    title: result.nick,
+    note: "Davet bekliyor",
+    yourTurn: false,
+    status: "open",
+  });
+  saveGames(games.slice(0, 12));
+  state.notice = "Davet notu duruyor. Bu denemede karşı taraf yok.";
+  render();
+}
+
+function onPassword(event) {
+  event.preventDefault();
+  const first = document.getElementById("pass1")?.value || "";
+  const second = document.getElementById("pass2")?.value || "";
+  state.notice = first.length >= 4 && first === second
+    ? "Not alındı. Şifre kaydedilmez."
+    : "İki şifre aynı ve en az 4 harf olsun.";
+  render();
+}
+
+function onContact(event) {
+  event.preventDefault();
+  state.notice = "Teşekkürler. Bu denemede mesaj gitmez.";
+  render();
+}
+
+function onConfirmYes() {
+  const kind = state.confirm?.kind;
+  state.confirm = null;
+  if (kind === "delete") {
+    localStorage.removeItem("oyunAdi.profile.v1");
+    localStorage.removeItem("oyunAdi.account.v1");
+    localStorage.removeItem("oyunAdi.games.v1");
+    localStorage.removeItem("oyunAdi.blocks.v1");
+    goHome();
+    return;
+  }
+  if (kind === "block") {
+    const name = state.players[1]?.label;
+    if (name && name !== "Yapay zekâ") {
+      const blocks = loadBlocks();
+      if (!blocks.includes(name)) blocks.push(name);
+      saveBlocks(blocks);
+    }
+    state.notice = "Engellendi. Bir daha eşleşmez.";
+  } else if (kind === "report") state.notice = "Şikayet notu alındı. Bu denemede gitmez.";
+  else if (kind === "add") state.notice = "İstek notu alındı.";
+  else if (kind === "remove") state.notice = "Listeden silindi.";
+  state.traitTip = null;
+  render();
+}
+
 app.addEventListener("click", (event) => {
   const el = event.target.closest("[data-action]");
   if (!el || !app.contains(el)) return;
@@ -1659,11 +1955,92 @@ app.addEventListener("click", (event) => {
     state.emojiOpen = false;
     state.traitTip = null;
     render();
-  } else if (action === "keyboard-mode") {
-    state.keyboardMode = state.keyboardMode === "bottom" ? "side" : "bottom";
-    saveKeyboardMode(state.keyboardMode);
+  }   else if (action === "menu") {
+    state.menuOpen = true;
     render();
-  } else if (action === "skip-reveal") {
+  } else if (action === "close-menu") {
+    state.menuOpen = false;
+    render();
+  } else if (action === "open-new") {
+    state.notice = "";
+    state.screen = "newgame";
+    render();
+  } else if (action === "open-games") {
+    state.screen = "games";
+    render();
+  } else if (action === "open-rules") {
+    state.menuOpen = false;
+    state.screen = "rules";
+    render();
+  } else if (action === "open-settings") {
+    state.menuOpen = false;
+    state.settings = loadSettings();
+    state.screen = "settings";
+    render();
+  } else if (action === "open-contact") {
+    state.menuOpen = false;
+    state.notice = "";
+    state.screen = "contact";
+    render();
+  } else if (action === "open-password") {
+    state.notice = "";
+    state.screen = "password";
+    render();
+  } else if (action === "pick-mode") {
+    const mode = el.dataset.mode;
+    state.pendingMode = mode;
+    state.notice = "";
+    if (mode === "invite") {
+      state.screen = "invite";
+      render();
+    } else if (mode === "random" || mode === "fast") {
+      state.mode = mode;
+      state.screen = "length";
+      render();
+    } else onMode(mode);
+  } else if (action === "open-saved") {
+    const game = loadGames().find((item) => item.id === el.dataset.id);
+    if (game && (game.mode === "ai" || game.mode === "human")) onMode(game.mode);
+    else {
+      state.pendingMode = game?.mode || "random";
+      state.screen = "soon";
+      render();
+    }
+  } else if (action === "set-layout") {
+    state.settings = { ...loadSettings(), layout: el.dataset.layout === "f" ? "f" : "q" };
+    saveSettings(state.settings);
+    render();
+  } else if (action === "set-sound") {
+    state.settings = { ...loadSettings(), sound: !loadSettings().sound };
+    saveSettings(state.settings);
+    render();
+  } else if (action === "set-chat") {
+    const current = loadSettings();
+    if (el.dataset.chat === "invite") current.chatInvite = !current.chatInvite;
+    else current.chatRandom = !current.chatRandom;
+    state.settings = current;
+    saveSettings(current);
+    render();
+  } else if (action === "delete-account") {
+    state.confirm = { kind: "delete", title: "Hesap silinsin mi?", body: "Rumuz, hesap ve açık oyunlar silinir." };
+    render();
+  } else if (action === "rival-add") {
+    state.confirm = { kind: "add", title: "Eklensin mi?", body: "Bu denemede istek kaydedilmez." };
+    render();
+  } else if (action === "rival-block") {
+    state.confirm = { kind: "block", title: "Engellensin mi?", body: "Bu kişi bir daha eşleşmez." };
+    render();
+  } else if (action === "rival-report") {
+    state.confirm = { kind: "report", title: "Şikayet edilsin mi?", body: "Bu denemede şikayet gitmez." };
+    render();
+  } else if (action === "rival-remove") {
+    state.confirm = { kind: "remove", title: "Silinsin mi?", body: "Kişi listeden kalkar." };
+    render();
+  } else if (action === "confirm-no") {
+    state.confirm = null;
+    render();
+  } else if (action === "confirm-yes") onConfirmYes();
+  else if (action === "skip-reveal") {
     state.revealToken += 1;
     clearTimeout(revealTimer);
     showRound();
@@ -1681,6 +2058,9 @@ app.addEventListener("submit", (event) => {
   else if (event.target.id === "nick-form") onNickSubmit(event);
   else if (event.target.id === "signup-form") onSignupEmail(event);
   else if (event.target.id === "code-form") onSignupCode(event);
+  else if (event.target.id === "invite-form") onInvite(event);
+  else if (event.target.id === "password-form") onPassword(event);
+  else if (event.target.id === "contact-form") onContact(event);
 });
 
 document.addEventListener("keydown", (event) => {
@@ -1713,8 +2093,9 @@ async function boot() {
     render();
     return;
   }
-  state.keyboardMode = loadKeyboardMode();
+  state.settings = loadSettings();
   state.screen = "home";
+  document.addEventListener("pointerdown", () => unlockAudio(), { passive: true });
   state.dailyLeft = remainingGames(loadDaily());
   render();
   window.__oyun = {
