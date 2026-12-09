@@ -1,4 +1,4 @@
-import { TRAITS } from "./traits.js?v=21";
+import { TRAITS } from "./traits.js?v=22";
 
 const boxTraits = TRAITS.length;
 const requiredTraits = TRAITS.filter((trait) => trait.required).length;
