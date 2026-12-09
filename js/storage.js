@@ -1,4 +1,4 @@
-import { migrateProfile } from "./logic.js?v=25";
+import { migrateProfile } from "./logic.js?v=26";
 
 const KEYS = {
   profile: "oyunAdi.profile.v1",
