@@ -2036,3 +2036,10 @@ canvas.dust {
   .emoji-bubble, .turn-toast, .tile.picked, .secret-row .tile.flip { animation: none; }
   canvas.dust { display: none; }
 }
+
+.home-maskot {
+  display: block;
+  width: auto;
+  height: 150px;
+  margin: 6px auto 0;
+}
