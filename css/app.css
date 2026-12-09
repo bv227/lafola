@@ -278,6 +278,33 @@ p { margin: 0 0 10px; }
 
 .field { margin: 0 0 14px; }
 
+.field label,
+.field-label {
+  display: block;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.chip {
+  border: 1.5px solid var(--gray);
+  background: white;
+  color: var(--text);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.chip.on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: white;
+}
+
+#meslek-other { margin-top: 8px; }
+
 .field-top {
   display: flex;
   align-items: center;

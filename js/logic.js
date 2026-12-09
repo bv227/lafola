@@ -1,5 +1,5 @@
 import { CONFIG, guessBudget } from "./config.js?v=20";
-import { traitLabel } from "./traits.js?v=20";
+import { canonicalLooking, canonicalMeslek, TRAITS, traitLabel } from "./traits.js?v=20";
 import { chars, LETTERS, onlyTurkish, trLower, trUpper } from "./turkish.js?v=20";
 
 export const MARK = {
@@ -198,8 +198,6 @@ export function todayKey(date = new Date()) {
 }
 
 export function remainingGames(saved, date = new Date()) {
-  // Test surumu: gunluk sinir yok.
-  return Infinity;
   const key = todayKey(date);
   if (!saved || saved.date !== key || !Number.isFinite(saved.count)) return CONFIG.dailyFreeGames;
   return Math.max(0, CONFIG.dailyFreeGames - saved.count);
@@ -211,38 +209,87 @@ export function consumeGame(saved, date = new Date()) {
   return { date: key, count: count + 1 };
 }
 
-export function normalizeProfile(draft, requiredIds) {
-  const sourceValues = draft?.values || {};
-  const ids = Array.isArray(requiredIds) && requiredIds.length
-    ? requiredIds
-    : (Array.isArray(draft?.order) ? draft.order : []);
-  const values = {};
-  for (const id of ids) {
-    const value = String(sourceValues[id] ?? "").trim();
-    if (!value) return { error: "Hepsini doldur." };
-    if ([...value].length > CONFIG.maxTraitLength) {
-      return { error: "Bir satır en fazla 40 harf olabilir." };
+export function migrateProfile(data) {
+  try {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    if (!data.values || typeof data.values !== "object" || Array.isArray(data.values)) return null;
+    const values = {};
+    for (const [key, value] of Object.entries(data.values)) {
+      if (value == null) continue;
+      values[key] = Array.isArray(value) ? canonicalLooking(value) : String(value).trim();
     }
-    if (id === "yas") {
-      if (!/^\d{2}$/.test(value)) return { error: "Yaş 18 ile 99 arasında olmalı." };
+    if (values.arayis) values.arayis = canonicalLooking(values.arayis);
+    if (values.yas) values.yas = String(values.yas).trim();
+    return {
+      nick: typeof data.nick === "string" ? data.nick : "",
+      order: Array.isArray(data.order) ? data.order.filter((id) => typeof id === "string") : [],
+      values,
+      adult: Boolean(data.adult),
+      consent: Boolean(data.consent),
+      synthetic: Boolean(data.synthetic),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function profileComplete(profile) {
+  if (!profile?.adult || !profile?.consent || !profile.values || typeof profile.values !== "object") return false;
+  return TRAITS.filter((trait) => trait.required).every((trait) => {
+    const raw = profile.values[trait.id];
+    const value = trait.id === "arayis" ? canonicalLooking(raw) : String(raw ?? "").trim();
+    return Boolean(value);
+  });
+}
+
+export function normalizeProfile(draft) {
+  const source = draft?.values || {};
+  const values = {};
+  const order = [];
+  for (const trait of TRAITS) {
+    let value = "";
+    if (trait.id === "arayis") {
+      value = canonicalLooking(source.arayis);
+      if (!value) return { error: "Ne arıyorum? için en az birini seç." };
+    } else if (trait.id === "meslek") {
+      const read = canonicalMeslek(source.meslek, draft?.meslekNote);
+      if (read.error) return read;
+      value = read.value;
+    } else {
+      value = String(source[trait.id] ?? "").trim();
+    }
+    if (trait.id === "yas" && value) {
       const age = Number(value);
-      if (age < CONFIG.minAge || age > CONFIG.maxAge) {
+      if (!/^\d{1,2}$/.test(value) || age < CONFIG.minAge || age > CONFIG.maxAge) {
         return { error: "Yaş 18 ile 99 arasında olmalı." };
       }
+      value = String(age);
     }
-    values[id] = id === "yas" ? String(Number(value)) : value;
+    if (trait.required && !value) return { error: "Cinsiyet, yaş, şehir, medeni durum ve ne aradığın gerekli." };
+    if (!value) continue;
+    const max = trait.max || CONFIG.maxTraitLength;
+    if ([...value].length > max) {
+      return { error: max > CONFIG.maxTraitLength ? "Bu satır en fazla 80 harf olabilir." : "Bir satır en fazla 40 harf olabilir." };
+    }
+    values[trait.id] = value;
+    order.push(trait.id);
   }
   if (!draft?.adult) return { error: "Devam etmek için 18+ onayını işaretle." };
-  if (!ids.length) return { error: "Hepsini doldur." };
-  return { profile: { order: ids.slice(), values, adult: true } };
+  if (!draft?.consent) return { error: "Devam etmek için profil bilgilerinin açılmasını kabul et." };
+  if (order.length < CONFIG.minTraits) return { error: "Cinsiyet, yaş, şehir, medeni durum ve ne aradığın gerekli." };
+  return { profile: { order, values, adult: true, consent: true } };
 }
 
 export function pickGameTraits(profile) {
-  const ids = [...(profile?.order || [])].filter((id) => String(profile.values?.[id] ?? "").trim());
+  const source = profile?.values || {};
+  const order = TRAITS.map((trait) => trait.id).filter((id) => String(source[id] ?? "").trim());
+  const values = {};
+  for (const id of order) values[id] = String(source[id]).trim();
   return {
-    order: ids,
-    values: profile?.values || {},
+    order,
+    values,
     adult: Boolean(profile?.adult),
+    consent: Boolean(profile?.consent),
     synthetic: Boolean(profile?.synthetic),
     nick: profile?.nick || "",
   };
@@ -269,22 +316,37 @@ export function blankPlayer(label, ai, profile) {
 }
 
 const NICK_BLOCK = ["amk", "orospu", "siktir", "yarak", "amcik", "pezevenk", "gavat", "kahpe"];
-const NICK_TAKEN = ["admin", "test", "yapayzeka"];
+// TODO: when accounts exist, the owner barisvural can claim the reserved nickname "lafola".
+const NICK_TAKEN = ["admin", "test", "yapayzeka", "lafola"];
+const NICK_KEEP = /[a-zçğıöşü]/;
+
+export function nickKey(raw) {
+  const lower = trLower(String(raw ?? ""))
+    .replace(/ı/g, "i")
+    .replace(/0/g, "o")
+    .replace(/1/g, "l")
+    .replace(/4/g, "a")
+    .replace(/@/g, "a");
+  return [...lower].filter((ch) => NICK_KEEP.test(ch)).join("");
+}
 
 export function checkNick(raw, taken = []) {
   const nick = String(raw ?? "").trim();
+  const key = nickKey(nick);
+  const reserved = new Set([...NICK_TAKEN, ...taken].map((item) => nickKey(item)).filter(Boolean));
+  if (key.includes("lafola") || reserved.has(key)) {
+    return { error: "Bu rumuz alınmış, başka bir tane dene." };
+  }
   const len = [...nick].length;
   if (len < 3 || len > 15) return { error: "Rumuz 3 ile 15 harf olsun." };
   const upper = trUpper(nick);
-  if (![...upper].every((ch) => LETTERS.has(ch) || ch >= "0" && ch <= "9")) {
+  if (![...upper].every((ch) => LETTERS.has(ch) || (ch >= "0" && ch <= "9"))) {
     return { error: "Yalnızca harf ve rakam kullan." };
   }
   const flat = trLower(nick);
   if (NICK_BLOCK.some((word) => flat.includes(word))) {
     return { error: "Bu rumuz uygun değil. Başka bir rumuz dene." };
   }
-  const reserved = new Set([...NICK_TAKEN, ...taken].map((item) => trLower(item)).filter(Boolean));
-  if (reserved.has(flat)) return { error: "Bu rumuz alınmış. Başka bir rumuz dene." };
   return { nick };
 }
 

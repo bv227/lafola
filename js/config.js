@@ -1,5 +1,8 @@
 import { TRAITS } from "./traits.js?v=20";
 
+const boxTraits = TRAITS.length;
+const requiredTraits = TRAITS.filter((trait) => trait.required).length;
+
 export const CONFIG = {
   guessesPerWord: 10,
   // 0 = ignores clues, 1 = strong solver. Default is intentionally weak.
@@ -8,9 +11,9 @@ export const CONFIG = {
   aiThinkMaxMs: 5000,
   turnSeconds: 60,
   dailyFreeGames: 3,
-  boxCount: TRAITS.length,
-  minTraits: TRAITS.length,
-  maxTraits: TRAITS.length,
+  boxCount: boxTraits,
+  minTraits: requiredTraits,
+  maxTraits: boxTraits,
   minAge: 18,
   maxAge: 99,
   maxTraitLength: 40,
