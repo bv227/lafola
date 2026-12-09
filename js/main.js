@@ -15,7 +15,7 @@ import {
   openedCount,
   remainingGames,
   roundOver,
-} from "./logic.js";
+} from "./logic.js?v=9";
 import {
   loadAccount,
   loadBlocks,
@@ -275,7 +275,6 @@ function homeHTML() {
       <span class="mode-title">Oyunlarım ${waiting ? `<i class="badge">Sıra sende</i>` : ""}</span>
       <span class="mode-sub">Açık oyunların burada durur.</span>
     </button>
-    <p class="daily">Bugün ${CONFIG.dailyFreeGames} ücretsiz oyun · <strong>${state.dailyLeft} kaldı</strong></p>
     ${state.menuOpen ? menuHTML() : ""}
   </section>`;
 }

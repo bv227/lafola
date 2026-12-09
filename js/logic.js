@@ -198,6 +198,8 @@ export function todayKey(date = new Date()) {
 }
 
 export function remainingGames(saved, date = new Date()) {
+  // Test surumu: gunluk sinir yok.
+  return Infinity;
   const key = todayKey(date);
   if (!saved || saved.date !== key || !Number.isFinite(saved.count)) return CONFIG.dailyFreeGames;
   return Math.max(0, CONFIG.dailyFreeGames - saved.count);
