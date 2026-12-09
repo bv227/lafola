@@ -1,4 +1,4 @@
-import { sameMarks, scoreWord } from "./logic.js?v=22";
+import { sameMarks, scoreWord } from "./logic.js?v=23";
 
 function markKey(marks) {
   let key = "";
