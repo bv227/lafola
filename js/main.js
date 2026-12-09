@@ -1061,37 +1061,6 @@ function clearRow() {
   paintTyped();
 }
 
-let silTimer = null;
-let silHold = false;
-let silPointer = null;
-
-function armSilHold(event) {
-  const button = event.target.closest?.("[data-key='SIL']");
-  if (!button || state.screen !== "game" || !state.inputEnabled) return;
-  silHold = false;
-  silPointer = event.pointerId;
-  clearTimeout(silTimer);
-  silTimer = setTimeout(() => {
-    silHold = true;
-    clearRow();
-  }, 400);
-}
-
-function endSilHold(event) {
-  if (silPointer == null || event.pointerId !== silPointer) return;
-  silPointer = null;
-  clearTimeout(silTimer);
-}
-
-function cursorToEnd() {
-  let last = -1;
-  state.slots.forEach((ch, index) => {
-    if (ch) last = index;
-  });
-  const next = last + 1;
-  state.cursor = next < state.slots.length && !state.slots[next] ? next : -1;
-}
-
 function typedWord() {
   const slots = state.slots || [];
   if (!slots.length || slots.some((ch) => !ch)) return slots.filter(Boolean).join("");
@@ -1691,10 +1660,6 @@ function onKeyAction(key) {
     return;
   }
   if (key === "SIL") {
-    if (silHold) {
-      silHold = false;
-      return;
-    }
     playDelete();
     if (state.cursor >= 0) state.slots[state.cursor] = "";
     else {
@@ -1714,7 +1679,7 @@ function onKeyAction(key) {
   if (index < 0) index = state.slots.findIndex((ch) => !ch);
   if (index < 0) return;
   state.slots[index] = key;
-  cursorToEnd();
+  state.cursor = -1;
   state.typed = typedWord();
   state.notice = "";
   state.shake = false;
@@ -1883,9 +1848,6 @@ function onConfirmYes() {
   render();
 }
 
-app.addEventListener("pointerdown", armSilHold);
-app.addEventListener("pointerup", endSilHold);
-app.addEventListener("pointercancel", endSilHold);
 app.addEventListener("contextmenu", (event) => {
   if (event.target.closest(".key, .tile, .clear-row, .g-row")) event.preventDefault();
 });
