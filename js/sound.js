@@ -1,4 +1,4 @@
-import { loadSettings } from "./storage.js?v=23";
+import { loadSettings } from "./storage.js?v=24";
 
 let audioCtx = null;
 
