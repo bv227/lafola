@@ -37,6 +37,10 @@ jobs:
           done
           rm -rf assets/enc
           ls -la assets/logo
+      - name: Rebuild secret-words.csv from base64 parts
+        run: |
+          cat data/enc/secret-words.csv.b64.part* | base64 -d > data/secret-words.csv
+          ls -la data/secret-words.csv
       - name: Rebuild words.json from gzip+base64 parts
         run: |
           cat data/enc/words.json.gz.b64.part* | base64 -d | gunzip > data/words.json
