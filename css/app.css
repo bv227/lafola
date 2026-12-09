@@ -2043,3 +2043,24 @@ canvas.dust {
   height: 150px;
   margin: 6px auto 0;
 }
+
+.mascot-note {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 18px 14px;
+  border-radius: 22px;
+  background: rgba(244, 247, 251, 0.94);
+  box-shadow: 0 10px 30px rgba(27, 42, 74, 0.18);
+  pointer-events: none;
+}
+.mascot-note img { display: block; width: auto; height: 130px; }
+.mascot-note p { margin: 0; font-size: 1.15rem; font-weight: 800; color: #1b2a4a; text-align: center; }
+
+.screen-game { position: relative; }
