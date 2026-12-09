@@ -13,7 +13,7 @@ import {
   pickGameTraits,
   openedCount,
   roundOver,
-} from "./logic.js?v=10";
+} from "./logic.js?v=11";
 import {
   loadAccount,
   loadBlocks,
@@ -29,7 +29,7 @@ import {
   saveTutorialSeen,
 } from "./storage.js";
 import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js";
-import { playBox, playChime, playDelete, playKey, unlockAudio } from "./sound.js";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=11";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js";
 import { commonWords, dictionaryReady, ingestWords, isValidWord, openerFor, wordsOf } from "./words.js";
 
@@ -1000,7 +1000,8 @@ function boardHTML() {
   const solved = state.players.some((player) => player.solved);
   if (!solved && state.inputEnabled && remaining > 0) {
     const cells = Array.from({ length }, (_, index) => state.slots?.[index] || "");
-    rows.push(`<div class="g-row current ${state.shake ? "shake" : ""}">${whoMarker(state.turn)}<span class="g-tiles" style="--cols:${length}">${cells.map((letter, index) => tile(letter, "", true, index)).join("")}</span></div>`);
+    const showClear = cells.some(Boolean);
+    rows.push(`<div class="g-row current ${state.shake ? "shake" : ""}">${whoMarker(state.turn)}<span class="g-tiles" style="--cols:${length}">${cells.map((letter, index) => tile(letter, "", true, index)).join("")}</span><button type="button" class="clear-row${showClear ? "" : " is-hidden"}" data-action="clear-row" aria-label="Hepsini sil">✕</button></div>`);
   }
   return rows.join("");
 }
@@ -1036,6 +1037,7 @@ function paintTyped() {
     el.classList.toggle("picked", index === state.cursor);
   });
   document.querySelector(".g-row.current")?.classList.remove("shake");
+  document.querySelector(".clear-row")?.classList.toggle("is-hidden", !(state.slots || []).some(Boolean));
   const notice = document.getElementById("notice");
   if (notice && !state.notice) notice.textContent = "";
 }
@@ -1044,6 +1046,50 @@ function resetSlots() {
   state.slots = Array.from({ length: state.length || 0 }, () => "");
   state.cursor = -1;
   state.typed = "";
+}
+
+function clearRow() {
+  if (state.confirmQuit || !state.inputEnabled || state.screen !== "game") return;
+  if (!Array.isArray(state.slots) || !state.slots.some(Boolean)) return;
+  state.slots = state.slots.map(() => "");
+  state.cursor = -1;
+  state.typed = "";
+  state.notice = "";
+  state.shake = false;
+  playClear();
+  buzz();
+  paintTyped();
+}
+
+let silTimer = null;
+let silHold = false;
+let silPointer = null;
+
+function armSilHold(event) {
+  const button = event.target.closest?.("[data-key='SIL']");
+  if (!button || state.screen !== "game" || !state.inputEnabled) return;
+  silHold = false;
+  silPointer = event.pointerId;
+  clearTimeout(silTimer);
+  silTimer = setTimeout(() => {
+    silHold = true;
+    clearRow();
+  }, 400);
+}
+
+function endSilHold(event) {
+  if (silPointer == null || event.pointerId !== silPointer) return;
+  silPointer = null;
+  clearTimeout(silTimer);
+}
+
+function cursorToEnd() {
+  let last = -1;
+  state.slots.forEach((ch, index) => {
+    if (ch) last = index;
+  });
+  const next = last + 1;
+  state.cursor = next < state.slots.length && !state.slots[next] ? next : -1;
 }
 
 function typedWord() {
@@ -1645,6 +1691,10 @@ function onKeyAction(key) {
     return;
   }
   if (key === "SIL") {
+    if (silHold) {
+      silHold = false;
+      return;
+    }
     playDelete();
     if (state.cursor >= 0) state.slots[state.cursor] = "";
     else {
@@ -1664,7 +1714,7 @@ function onKeyAction(key) {
   if (index < 0) index = state.slots.findIndex((ch) => !ch);
   if (index < 0) return;
   state.slots[index] = key;
-  state.cursor = -1;
+  cursorToEnd();
   state.typed = typedWord();
   state.notice = "";
   state.shake = false;
@@ -1833,12 +1883,20 @@ function onConfirmYes() {
   render();
 }
 
+app.addEventListener("pointerdown", armSilHold);
+app.addEventListener("pointerup", endSilHold);
+app.addEventListener("pointercancel", endSilHold);
+app.addEventListener("contextmenu", (event) => {
+  if (event.target.closest(".key, .tile, .clear-row, .g-row")) event.preventDefault();
+});
+
 app.addEventListener("click", (event) => {
   const el = event.target.closest("[data-action]");
   if (!el || !app.contains(el)) return;
   const action = el.dataset.action;
   if (state.confirmQuit && action !== "quit-yes" && action !== "quit-no") return;
   if (action === "key") onKeyAction(el.dataset.key);
+  else if (action === "clear-row") clearRow();
   else if (action === "emoji") onEmoji(el.dataset.emoji);
   else if (action === "mode") onMode(el.dataset.mode);
   else if (action === "home") goHome();

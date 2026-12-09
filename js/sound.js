@@ -40,6 +40,10 @@ export function playDelete() {
   env(320, 140, 0.08, 0.04);
 }
 
+export function playClear() {
+  env(380, 120, 0.14, 0.04);
+}
+
 export function playChime() {
   if (!soundOn()) return;
   unlockAudio();
