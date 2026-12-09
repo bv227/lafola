@@ -1324,7 +1324,7 @@ button.nick {
   --tile: min(
     62px,
     calc((100cqi - var(--who) - var(--gutter) - (var(--cols) - 1) * var(--tile-gap)) / var(--cols)),
-    calc((100cqb - 2.2em - var(--rows) * var(--tile-gap)) / (var(--rows) + 1))
+    calc((100cqb - 36px - 2.2em - var(--rows) * var(--tile-gap)) / (var(--rows) + 1))
   );
   flex: 1 1 auto;
   min-width: 0;
@@ -1423,7 +1423,29 @@ button.nick {
   height: 9px;
 }
 
-html.in-game .secret-slot { margin: 0; }
+html.in-game .secret-block { flex: none; }
+
+html.in-game .secret-slot {
+  margin: 0;
+  width: 100%;
+  background: #ffdccb;
+  border-radius: 12px;
+  padding: 6px 8px 8px;
+}
+
+html.in-game .secret-label {
+  margin: 0 0 3px calc(var(--who) + var(--mark-gap));
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #6b4536;
+}
+
+html.in-game .secret-rule {
+  height: 0;
+  margin: 6px 2px 3px;
+  border-top: 1px solid #8ea0b3;
+}
 
 html.in-game .secret-row {
   width: calc(var(--cols) * var(--tile) + (var(--cols) - 1) * var(--tile-gap));
@@ -1444,6 +1466,17 @@ html.in-game .g-tiles .tile {
   font-weight: 800;
   line-height: 1;
   font-size: calc(var(--tile) * 0.58);
+}
+
+html.in-game .secret-row .tile {
+  border-width: 3px;
+  border-color: #2f5d8c;
+}
+
+html.in-game .secret-row .tile:not(.filled) {
+  background: #fff;
+  border-style: dashed;
+  border-color: #2f5d8c;
 }
 
 html.in-game .board-meaning {

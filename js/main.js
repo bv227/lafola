@@ -1,5 +1,5 @@
-import { chooseAiGuess } from "./ai.js?v=15";
-import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=15";
+import { chooseAiGuess } from "./ai.js?v=16";
+import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=16";
 import {
   closedBoxIndexes,
   checkNick,
@@ -13,7 +13,7 @@ import {
   pickGameTraits,
   openedCount,
   roundOver,
-} from "./logic.js?v=15";
+} from "./logic.js?v=16";
 import {
   loadAccount,
   loadBlocks,
@@ -27,12 +27,12 @@ import {
   saveProfile,
   saveSettings,
   saveTutorialSeen,
-} from "./storage.js";
-import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js";
-import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=15";
-import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=15";
-import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js";
-import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=15";
+} from "./storage.js?v=16";
+import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js?v=16";
+import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=16";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=16";
+import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=16";
+import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=16";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
 
@@ -1056,9 +1056,13 @@ function secretRowHTML() {
     return reveal > 0 && index === reveal - 1 ? html.replace('class="tile', 'class="tile flip') : html;
   }).join("");
   const meaning = reveal > 0 ? meaningOf(state.secret) : "";
-  return `<div class="secret-slot" aria-label="Gizli kelime">
-    <div class="row secret-row" style="--cols:${length}">${cells}</div>
-    ${meaning ? `<p class="board-meaning">${esc(state.secret)}: ${esc(meaning)}</p>` : ""}
+  return `<div class="secret-block">
+    <div class="secret-slot">
+      <p class="secret-label">Gizli kelime</p>
+      <div class="row secret-row" style="--cols:${length}" aria-label="Gizli kelime">${cells}</div>
+      ${meaning ? `<p class="board-meaning">${esc(state.secret)}: ${esc(meaning)}</p>` : ""}
+    </div>
+    <div class="secret-rule" aria-hidden="true"></div>
   </div>`;
 }
 
