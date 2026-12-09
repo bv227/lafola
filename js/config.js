@@ -1,4 +1,4 @@
-import { TRAITS } from "./traits.js?v=18";
+import { TRAITS } from "./traits.js?v=19";
 
 export const CONFIG = {
   guessesPerWord: 10,
