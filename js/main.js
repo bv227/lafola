@@ -1,5 +1,5 @@
-import { chooseAiGuess } from "./ai.js?v=19";
-import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=19";
+import { AI_LEVELS, aiLevelById, chooseAiGuess } from "./ai.js?v=20";
+import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=20";
 import {
   closedBoxIndexes,
   checkNick,
@@ -13,28 +13,30 @@ import {
   pickGameTraits,
   openedCount,
   roundOver,
-} from "./logic.js?v=19";
+} from "./logic.js?v=20";
 import {
   loadAccount,
+  loadAiLevel,
   loadBlocks,
   loadGames,
   loadProfile,
   loadSettings,
   loadTutorialSeen,
   saveAccount,
+  saveAiLevel,
   saveBlocks,
   saveGames,
   saveProfile,
   saveSettings,
   saveTutorialSeen,
-} from "./storage.js?v=19";
-import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js?v=19";
-import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=19";
-import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=19";
-import { recordLoss, recordWin, scoreOf } from "./scores.js?v=19";
-import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=19";
-import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=19";
-import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=19";
+} from "./storage.js?v=20";
+import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js?v=20";
+import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=20";
+import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=20";
+import { recordLoss, recordWin, scoreOf } from "./scores.js?v=20";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=20";
+import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=20";
+import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=20";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
 
@@ -127,6 +129,7 @@ const state = {
   pendingMode: null,
   confirm: null,
   secretReveal: 0,
+  aiLevel: "ebesi",
 };
 
 function colorAttr(player) {
@@ -243,12 +246,99 @@ function render() {
       scroller.scrollTop = bottom - scroller.clientHeight + 4;
     }
   }
+  syncHistory();
 }
+
+let navLock = false;
+let navReady = false;
+let historyDepth = 0;
+let pendingHome = false;
+
+function navSnapshot() {
+  return {
+    screen: state.screen,
+    menuOpen: !!state.menuOpen,
+    tutorialStep: state.tutorialStep || 0,
+    mode: state.mode,
+    pendingMode: state.pendingMode,
+    depth: historyDepth,
+  };
+}
+
+function sameNav(a, b) {
+  if (!a || !b) return false;
+  return a.screen === b.screen
+    && !!a.menuOpen === !!b.menuOpen
+    && (a.tutorialStep || 0) === (b.tutorialStep || 0)
+    && a.mode === b.mode
+    && a.pendingMode === b.pendingMode;
+}
+
+function syncHistory() {
+  if (navLock) return;
+  const snap = navSnapshot();
+  if (!navReady) {
+    history.replaceState(snap, "");
+    navReady = true;
+    return;
+  }
+  if (sameNav(history.state, snap)) return;
+  historyDepth += 1;
+  history.pushState({ ...snap, depth: historyDepth }, "");
+}
+
+function restoreNav(snap) {
+  navLock = true;
+  const next = snap || { screen: "home", menuOpen: false, tutorialStep: 0, depth: 0 };
+  if (next.screen !== "game") {
+    clearTimer();
+    clearTimeout(secretFlipTimer);
+    clearTimeout(secretExitTimer);
+    clearDust();
+    document.querySelector(".score-pop")?.remove();
+  }
+  state.screen = next.screen || "home";
+  state.menuOpen = !!next.menuOpen;
+  state.tutorialStep = next.tutorialStep || 0;
+  if ("mode" in next) state.mode = next.mode;
+  if ("pendingMode" in next) state.pendingMode = next.pendingMode;
+  historyDepth = next.depth || 0;
+  render();
+  navLock = false;
+}
+
+function goBack() {
+  if ((history.state?.depth || 0) > 0) history.back();
+}
+
+function goHomeNav() {
+  const depth = history.state?.depth || 0;
+  if (depth > 0) {
+    pendingHome = true;
+    history.go(-depth);
+    return;
+  }
+  goHome();
+}
+
+window.addEventListener("popstate", (event) => {
+  if (pendingHome) {
+    pendingHome = false;
+    navLock = true;
+    historyDepth = 0;
+    goHome();
+    history.replaceState(navSnapshot(), "");
+    navLock = false;
+    return;
+  }
+  restoreNav(event.state);
+});
 
 function screenHTML() {
   switch (state.screen) {
     case "tutorial": return tutorialHTML();
     case "home": return homeHTML();
+    case "ai-level": return aiLevelHTML();
     case "games": return gamesHTML();
     case "newgame": return newGameHTML();
     case "invite": return inviteHTML();
@@ -304,6 +394,10 @@ function tutorialHTML() {
     <div class="dots">${TUTORIAL.map((_, i) => `<i class="${i === state.tutorialStep ? "on" : ""}"></i>`).join("")}</div>
     <button type="button" class="btn" data-action="tutorial-next">${last ? "Başla" : "İleri"}</button>
     <button type="button" class="text-btn" data-action="tutorial-skip">Atla</button>
+    <div class="nav-row">
+      <button type="button" class="text-btn" data-action="back">Geri</button>
+      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+    </div>
   </section>`;
 }
 
@@ -339,12 +433,28 @@ function homeHTML() {
 function menuHTML() {
   return `<div class="modal" data-testid="menu"><div class="card">
     <h2>Menü</h2>
-    <button type="button" class="btn peach" data-action="open-rules">Kurallar</button>
-    <button type="button" class="btn peach" data-action="open-tutorial">Nasıl Oynanır</button>
-    <button type="button" class="btn peach" data-action="open-settings">Ayarlar</button>
-    <button type="button" class="btn peach" data-action="open-contact">Bize Ulaşın</button>
-    <button type="button" class="text-btn" data-action="close-menu">Kapat</button>
+    <button type="button" class="btn menu-main" data-action="open-rules">Kurallar</button>
+    <button type="button" class="btn menu-main" data-action="open-tutorial">Nasıl Oynanır</button>
+    <button type="button" class="btn menu-main" data-action="open-settings">Ayarlar</button>
+    <button type="button" class="btn menu-main" data-action="open-contact">Bize Ulaşın</button>
+    <div class="nav-row">
+      <button type="button" class="text-btn" data-action="close-menu">Kapat</button>
+    </div>
   </div></div>`;
+}
+
+function aiLevelHTML() {
+  const current = state.aiLevel || "ebesi";
+  const buttons = AI_LEVELS.map((level) => `<button type="button" class="mode ${level.id === current ? "on" : ""}" data-action="choose-ai-level" data-level="${level.id}" data-testid="ai-${level.id}">
+      <span class="mode-title">${esc(level.picker)}</span>
+      <span class="mode-sub">${esc(level.line)}</span>
+    </button>`).join("");
+  return `<section class="screen" data-testid="ai-level">
+    <h1>Yapay zekâ</h1>
+    <p>Bir seviye seç. Seçimin hatırlanır.</p>
+    ${buttons}
+    <button type="button" class="text-btn" data-action="back">Geri</button>
+  </section>`;
 }
 
 function newGameHTML() {
@@ -370,7 +480,7 @@ function newGameHTML() {
       <span class="mode-title">Aynı telefonda oyna</span>
       <span class="mode-sub">İki kişi bu telefonda sıra sıra oynar. İki telefon bağlanmaz.</span>
     </button>
-    <button type="button" class="text-btn" data-action="home">Geri</button>
+    <button type="button" class="text-btn" data-action="back">Geri</button>
   </section>`;
 }
 
@@ -385,7 +495,7 @@ function gamesHTML() {
   return `<section class="screen" data-testid="games">
     <h1>Oyunlarım</h1>
     ${rows}
-    <button type="button" class="text-btn" data-action="home">Geri</button>
+    <button type="button" class="text-btn" data-action="back">Geri</button>
   </section>`;
 }
 
@@ -399,7 +509,7 @@ function inviteHTML() {
       <p class="notice">${esc(state.notice)}</p>
       <button type="submit" class="btn">Davet et</button>
     </form>
-    <button type="button" class="text-btn" data-action="open-new">Geri</button>
+    <button type="button" class="text-btn" data-action="back">Geri</button>
   </section>`;
 }
 
@@ -412,7 +522,10 @@ function soonHTML() {
     <p>${esc(text)}</p>
     <p>Şimdilik yapay zekâya karşı oynayabilirsin.</p>
     <button type="button" class="btn" data-action="pick-mode" data-mode="ai">Yapay zekâya karşı</button>
-    <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+    <div class="nav-row">
+      <button type="button" class="text-btn" data-action="back">Geri</button>
+      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+    </div>
   </section>`;
 }
 
@@ -422,7 +535,10 @@ function rulesHTML() {
     ${HOME_LEAD.map((line) => `<p>${esc(line)}</p>`).join("")}
     <p>Kelimeyi bulan, rakibin kapalı bir kutusunu seçer. Her özellik bir kutudur. Bir oyuncunun bütün kutuları açılınca oyun biter. Oyunu bitir dersen oyun daha erken biter.</p>
     ${colorHelpHTML()}
-    <button type="button" class="text-btn" data-action="home">Geri</button>
+    <div class="nav-row">
+      <button type="button" class="text-btn" data-action="back">Geri</button>
+      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+    </div>
   </section>`;
 }
 
@@ -449,7 +565,10 @@ function settingsHTML() {
       <button type="button" class="btn peach" data-action="open-password">Şifre değiştir</button>
       <button type="button" class="text-btn" data-action="delete-account">Hesabımı sil</button>
     </div>
-    <button type="button" class="text-btn" data-action="home">Geri</button>
+    <div class="nav-row">
+      <button type="button" class="text-btn" data-action="back">Geri</button>
+      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+    </div>
     ${confirmHTML()}
   </section>`;
 }
@@ -466,7 +585,10 @@ function passwordHTML() {
       <p class="notice">${esc(state.notice)}</p>
       <button type="submit" class="btn">Kaydet</button>
     </form>
-    <button type="button" class="text-btn" data-action="open-settings">Geri</button>
+    <div class="nav-row">
+      <button type="button" class="text-btn" data-action="back">Geri</button>
+      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+    </div>
   </section>`;
 }
 
@@ -480,7 +602,10 @@ function contactHTML() {
       <p class="notice">${esc(state.notice)}</p>
       <button type="submit" class="btn">Gönder</button>
     </form>
-    <button type="button" class="text-btn" data-action="home">Geri</button>
+    <div class="nav-row">
+      <button type="button" class="text-btn" data-action="back">Geri</button>
+      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+    </div>
   </section>`;
 }
 
@@ -684,7 +809,7 @@ function playerChip(index) {
   const active = state.turn === index;
   return `<div class="nick-row ${active ? "active" : "idle"}">
     <span class="nick-wrap">
-      <button type="button" class="nick" data-action="open-traits" data-who="${index}"${colorAttr(player)}>${esc(player.label)}</button>
+      <button type="button" class="nick" data-action="open-traits" data-who="${index}"${colorAttr(player)}>${esc(player.label)}${player.ai ? ` <span class="ai-level">${esc(aiLevelById(state.aiLevel).name)}</span>` : ""}</button>
     </span>
   </div>`;
 }
@@ -728,7 +853,8 @@ function traitColumnHTML() {
         <i class="mark" aria-hidden="true">${open ? "✓" : ""}</i>${body}
       </button>`;
     }).join("");
-    return `<div class="trait-group"><h3${colorAttr(player)}>${esc(player.label)}</h3><div class="trait-list">${rows}</div></div>`;
+    const level = player.ai ? ` <span class="ai-level">${esc(aiLevelById(state.aiLevel).name)}</span>` : "";
+    return `<div class="trait-group"><h3${colorAttr(player)}>${esc(player.label)}${level}</h3><div class="trait-list">${rows}</div></div>`;
   }).join("");
   return `<aside class="trait-col" data-testid="trait-col" aria-label="Kutular">${groups}</aside>`;
 }
@@ -1531,7 +1657,7 @@ async function startAi() {
     common: commonWords(state.length),
     opener: openerFor(state.length),
     guesses: state.guesses.filter((item) => item.word),
-    skill: CONFIG.aiSkill,
+    level: state.aiLevel || "ebesi",
   });
   const span = CONFIG.aiThinkMaxMs - CONFIG.aiThinkMinMs;
   const wait = CONFIG.aiThinkMinMs + Math.floor(Math.random() * (span + 1));
@@ -1982,9 +2108,8 @@ function toggleTrait(id) {
 
 function finishTutorial() {
   saveTutorialSeen();
-  state.screen = "home";
   state.tutorialStep = 0;
-  render();
+  goHomeNav();
 }
 
 function onInvite(event) {
@@ -2066,13 +2191,15 @@ app.addEventListener("click", (event) => {
   else if (action === "clear-row") clearRow();
   else if (action === "emoji") onEmoji(el.dataset.emoji);
   else if (action === "mode") onMode(el.dataset.mode);
-  else if (action === "home") goHome();
+  else if (action === "home") goHomeNav();
+  else if (action === "back" || action === "close-menu") goBack();
   else if (action === "signup-apple") mockProvider("apple");
   else if (action === "signup-google") mockProvider("google");
-  else if (action === "signup-back") {
-    state.notice = "";
-    state.screen = "signup";
-    render();
+  else if (action === "signup-back") goBack();
+  else if (action === "choose-ai-level") {
+    state.aiLevel = aiLevelById(el.dataset.level).id;
+    saveAiLevel(state.aiLevel);
+    onMode("ai");
   } else if (action === "pick-color") {
     if (colorById(el.dataset.color)) {
       state.draftColor = el.dataset.color;
@@ -2106,14 +2233,8 @@ app.addEventListener("click", (event) => {
   else if (action === "continue-no") onContinue(false);
   else if (action === "finish-now") finishMatch();
   else if (action === "match-ready") onMatchReady();
-  else if (action === "profile-back") {
-    if (state.profileReturn === "round") goHome();
-    else {
-      state.screen = "home";
-      state.notice = "";
-      render();
-    }
-  } else if (action === "trait-toggle") toggleTrait(el.dataset.id);
+  else if (action === "profile-back") goBack();
+  else if (action === "trait-toggle") toggleTrait(el.dataset.id);
   else if (action === "trait-up") moveTrait(el.dataset.id, -1);
   else if (action === "trait-down") moveTrait(el.dataset.id, 1);
   else if (action === "pass-ready") onPassReady();
@@ -2162,6 +2283,7 @@ app.addEventListener("click", (event) => {
   } else if (action === "open-settings") {
     state.menuOpen = false;
     state.settings = loadSettings();
+    state.aiLevel = loadAiLevel();
     state.screen = "settings";
     render();
   } else if (action === "open-contact") {
@@ -2183,6 +2305,10 @@ app.addEventListener("click", (event) => {
     } else if (mode === "random" || mode === "fast") {
       state.mode = mode;
       state.screen = "length";
+      render();
+    } else if (mode === "ai") {
+      state.aiLevel = loadAiLevel();
+      state.screen = "ai-level";
       render();
     } else onMode(mode);
   } else if (action === "open-saved") {
@@ -2272,12 +2398,12 @@ document.addEventListener("keydown", (event) => {
 
 async function boot() {
   try {
-    const response = await fetch("./data/words.json?v=19");
+    const response = await fetch("./data/words.json?v=20");
     if (!response.ok) throw new Error(String(response.status));
     ingestWords(await response.json());
     if (!dictionaryReady()) throw new Error("empty");
     try {
-      const meanings = await fetch("./data/meanings.json?v=19");
+      const meanings = await fetch("./data/meanings.json?v=20");
       if (meanings.ok) ingestMeanings(await meanings.json());
     } catch {
       ingestMeanings({});
