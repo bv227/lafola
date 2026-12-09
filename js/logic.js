@@ -1,6 +1,6 @@
-import { CONFIG, guessBudget } from "./config.js?v=15";
-import { traitLabel } from "./traits.js";
-import { chars, LETTERS, onlyTurkish, trLower, trUpper } from "./turkish.js";
+import { CONFIG, guessBudget } from "./config.js?v=16";
+import { traitLabel } from "./traits.js?v=16";
+import { chars, LETTERS, onlyTurkish, trLower, trUpper } from "./turkish.js?v=16";
 
 export const MARK = {
   DOGRU: "dogru",
