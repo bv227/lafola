@@ -1,5 +1,5 @@
-import { chooseAiGuess } from "./ai.js?v=17";
-import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=17";
+import { chooseAiGuess } from "./ai.js?v=18";
+import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=18";
 import {
   closedBoxIndexes,
   checkNick,
@@ -13,7 +13,7 @@ import {
   pickGameTraits,
   openedCount,
   roundOver,
-} from "./logic.js?v=17";
+} from "./logic.js?v=18";
 import {
   loadAccount,
   loadBlocks,
@@ -27,12 +27,12 @@ import {
   saveProfile,
   saveSettings,
   saveTutorialSeen,
-} from "./storage.js?v=17";
-import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js?v=17";
-import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=17";
-import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=17";
-import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=17";
-import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=17";
+} from "./storage.js?v=18";
+import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js?v=18";
+import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=18";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=18";
+import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=18";
+import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=18";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
 
@@ -261,9 +261,11 @@ function homeHTML() {
   return `<section class="screen" data-testid="home">
     <div class="home-top">
       <button type="button" class="icon-btn" data-action="menu" aria-label="Menü">☰</button>
-      <h1>${esc(CONFIG.appName)}</h1>
+      <div class="home-title">
+        <h1>${esc(CONFIG.appName)}</h1>
+        <p class="slogan">Laf ola beri gele</p>
+      </div>
     </div>
-    <p class="slogan">Laf ola beri gele</p>
     <p>Bir kelime saklanır. İkiniz de onu ararsınız. Hesap olmadan yapay zekâyla deneyebilirsin.</p>
     <button type="button" class="mode" data-action="open-new" data-testid="new-game">
       <span class="mode-title">Yeni Oyun</span>
@@ -650,10 +652,12 @@ function traitColumnHTML() {
     const rows = player.profile.order.map((id, n) => {
       const open = opened.has(n);
       const value = String(player.profile.values?.[id] || "");
-      const label = open ? value : shortTrait(id, state.length);
       const title = open ? `${traitLabel(id)}: ${value}` : traitLabel(id);
+      const body = open
+        ? `<span class="trait-copy"><b class="trait-cat">${esc(traitLabel(id))}</b><em class="trait-val">${esc(value)}</em></span>`
+        : `<span>${esc(shortTrait(id, state.length))}</span>`;
       return `<button type="button" class="trait-box${open ? " open" : ""}" data-action="open-traits" data-who="${index}" title="${esc(title)}">
-        <i class="mark" aria-hidden="true">${open ? "✓" : ""}</i><span>${esc(label)}</span>
+        <i class="mark" aria-hidden="true">${open ? "✓" : ""}</i>${body}
       </button>`;
     }).join("");
     return `<div class="trait-group"><h3>${esc(player.label)}</h3><div class="trait-list">${rows}</div></div>`;
@@ -2188,12 +2192,12 @@ document.addEventListener("keydown", (event) => {
 
 async function boot() {
   try {
-    const response = await fetch("./data/words.json?v=17");
+    const response = await fetch("./data/words.json?v=18");
     if (!response.ok) throw new Error(String(response.status));
     ingestWords(await response.json());
     if (!dictionaryReady()) throw new Error("empty");
     try {
-      const meanings = await fetch("./data/meanings.json?v=17");
+      const meanings = await fetch("./data/meanings.json?v=18");
       if (meanings.ok) ingestMeanings(await meanings.json());
     } catch {
       ingestMeanings({});
