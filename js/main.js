@@ -13,7 +13,7 @@ import {
   pickGameTraits,
   openedCount,
   roundOver,
-} from "./logic.js?v=11";
+} from "./logic.js?v=13";
 import {
   loadAccount,
   loadBlocks,
@@ -29,9 +29,9 @@ import {
   saveTutorialSeen,
 } from "./storage.js";
 import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js";
-import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=11";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=13";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js";
-import { commonWords, dictionaryReady, ingestWords, isValidWord, openerFor, wordsOf } from "./words.js";
+import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=13";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
 
@@ -61,6 +61,8 @@ const app = document.getElementById("app");
 let timerId = null;
 let revealTimer = null;
 let hintTimer = null;
+let secretFlipTimer = null;
+let secretExitTimer = null;
 let bubbleSerial = 1;
 
 for (const name of ["gesturestart", "gesturechange", "gestureend"]) {
@@ -118,6 +120,7 @@ const state = {
   menuOpen: false,
   pendingMode: null,
   confirm: null,
+  secretReveal: 0,
 };
 
 function esc(value) {
@@ -727,10 +730,17 @@ function boxSentence() {
   return `${opener} ${whose} ${unlock.box}. ${boxWord} ${verb}: ${unlock.label}, ${unlock.value}`;
 }
 
+function meaningLine(word) {
+  const text = meaningOf(word);
+  if (!text) return "";
+  return `<p class="round-meaning">${esc(word)}: ${esc(text)}</p>`;
+}
+
 function roundHTML() {
   return `<section class="screen round-screen" data-testid="round">
     <h1>${esc(roundHeadline())}</h1>
     <p class="round-word">${esc(state.secret)}</p>
+    ${meaningLine(state.secret)}
     ${scoreStackHTML()}
     <p class="lead">${esc(boxSentence())}</p>
     <button type="button" class="btn" data-action="continue-yes" data-testid="continue">Devam (${state.continueLeft ?? 12})</button>
@@ -974,15 +984,31 @@ function whoMarker(by) {
 function secretRowHTML() {
   const length = state.length || 5;
   const found = Array(length).fill("");
+  const marks = Array(length).fill("");
   for (const guess of state.guesses) {
     if (!guess.word || !guess.marks) continue;
     const letters = chars(guess.word);
     guess.marks.forEach((mark, index) => {
-      if (mark === "dogru") found[index] = letters[index];
+      if (mark === "dogru") {
+        found[index] = letters[index];
+        marks[index] = "dogru";
+      }
     });
   }
+  const secretLetters = chars(state.secret || "");
+  const reveal = state.secretReveal || 0;
+  for (let index = 0; index < reveal && index < length; index += 1) {
+    found[index] = secretLetters[index] || "";
+    marks[index] = "dogru";
+  }
+  const cells = found.map((letter, index) => {
+    const html = tile(letter, marks[index]);
+    return reveal > 0 && index === reveal - 1 ? html.replace('class="tile', 'class="tile flip') : html;
+  }).join("");
+  const meaning = reveal > 0 ? meaningOf(state.secret) : "";
   return `<div class="secret-slot" aria-label="Gizli kelime">
-    <div class="row secret-row" style="--cols:${length}">${found.map((letter) => tile(letter, letter ? "dogru" : "")).join("")}</div>
+    <div class="row secret-row" style="--cols:${length}">${cells}</div>
+    ${meaning ? `<p class="board-meaning">${esc(state.secret)}: ${esc(meaning)}</p>` : ""}
   </div>`;
 }
 
@@ -1167,6 +1193,9 @@ function startRound() {
   state.continueAnswers = [null, null];
   state.notice = "";
   state.traitsOpen = false;
+  state.secretReveal = 0;
+  clearTimeout(secretFlipTimer);
+  clearTimeout(secretExitTimer);
   for (const player of state.players) player.solved = false;
   const starter = state.round % 2 === 1 ? 0 : 1;
   state.turn = starter;
@@ -1189,32 +1218,66 @@ function startRound() {
   openGuessScreen();
 }
 
+function beginSecretReveal() {
+  clearTimeout(secretFlipTimer);
+  clearTimeout(secretExitTimer);
+  state.secretReveal = 0;
+  state.screen = "game";
+  state.inputEnabled = false;
+  render();
+  const letters = chars(state.secret);
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const step = reduce ? 0 : Math.max(70, Math.min(120, Math.floor(900 / Math.max(1, letters.length))));
+  const flip = () => {
+    if (state.screen !== "game") return;
+    state.secretReveal = Math.min(letters.length, state.secretReveal + 1);
+    render();
+    if (state.secretReveal < letters.length) secretFlipTimer = setTimeout(flip, step);
+  };
+  if (reduce) {
+    state.secretReveal = letters.length;
+    render();
+  } else secretFlipTimer = setTimeout(flip, step);
+  secretExitTimer = setTimeout(() => {
+    if (state.screen !== "game") return;
+    state.secretReveal = letters.length;
+    finishSecretReveal();
+  }, 2000);
+}
+
+function finishSecretReveal() {
+  clearTimeout(secretFlipTimer);
+  clearTimeout(secretExitTimer);
+  state.secretReveal = 0;
+  const winner = state.players.findIndex((player) => player.solved);
+  if (winner >= 0) {
+    const closed = closedBoxIndexes(state.players[1 - winner]);
+    if (closed.length === 0) {
+      showRound();
+      return;
+    }
+    if (state.players[winner].ai) {
+      const pick = closed[Math.floor(Math.random() * closed.length)];
+      const unlock = openBox(state, winner, pick);
+      state.aiBoxNote = `Yapay zekâ ${pick + 1} numaralı kutuyu seçti.`;
+      openReveal(unlock);
+      return;
+    }
+    state.boxPicker = winner;
+    state.screen = "boxes";
+    render();
+    return;
+  }
+  showRound();
+}
+
 function afterGuess() {
   clearTimer();
   state.inputEnabled = false;
   state.emojiOpen = false;
   if (roundOver(state)) {
-    const winner = state.players.findIndex((player) => player.solved);
-    if (winner >= 0) {
-      playChime();
-      const closed = closedBoxIndexes(state.players[1 - winner]);
-      if (closed.length === 0) {
-        showRound();
-        return;
-      }
-      if (state.players[winner].ai) {
-        const pick = closed[Math.floor(Math.random() * closed.length)];
-        const unlock = openBox(state, winner, pick);
-        state.aiBoxNote = `Yapay zekâ ${pick + 1} numaralı kutuyu seçti.`;
-        openReveal(unlock);
-        return;
-      }
-      state.boxPicker = winner;
-      state.screen = "boxes";
-      render();
-      return;
-    }
-    showRound();
+    if (state.players.some((player) => player.solved)) playChime();
+    beginSecretReveal();
     return;
   }
   const next = nextTurnIndex(state, state.turn);
@@ -1478,6 +1541,8 @@ function goHome() {
   state.token += 1;
   state.revealToken += 1;
   clearTimeout(revealTimer);
+  clearTimeout(secretFlipTimer);
+  clearTimeout(secretExitTimer);
   clearTimer();
   state.screen = "home";
   state.menuOpen = false;
@@ -1661,12 +1726,14 @@ function onKeyAction(key) {
   }
   if (key === "SIL") {
     playDelete();
-    if (state.cursor >= 0) state.slots[state.cursor] = "";
-    else {
+    if (state.cursor >= 0 && state.slots[state.cursor]) {
+      state.slots[state.cursor] = "";
+    } else {
       let last = -1;
       state.slots.forEach((ch, index) => { if (ch) last = index; });
       if (last >= 0) state.slots[last] = "";
     }
+    state.cursor = -1;
     state.typed = typedWord();
     state.notice = "";
     state.shake = false;
@@ -1847,10 +1914,6 @@ function onConfirmYes() {
   state.traitTip = null;
   render();
 }
-
-app.addEventListener("contextmenu", (event) => {
-  if (event.target.closest(".key, .tile, .clear-row, .g-row")) event.preventDefault();
-});
 
 app.addEventListener("click", (event) => {
   const el = event.target.closest("[data-action]");
@@ -2065,6 +2128,12 @@ async function boot() {
     if (!response.ok) throw new Error(String(response.status));
     ingestWords(await response.json());
     if (!dictionaryReady()) throw new Error("empty");
+    try {
+      const meanings = await fetch("./data/meanings.json");
+      if (meanings.ok) ingestMeanings(await meanings.json());
+    } catch {
+      ingestMeanings({});
+    }
   } catch {
     state.screen = "error";
     render();

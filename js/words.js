@@ -4,6 +4,7 @@ const data = {
   common: { 5: [], 6: [], 7: [], 8: [] },
   words: { 5: [], 6: [], 7: [], 8: [] },
   sets: { 5: new Set(), 6: new Set(), 7: new Set(), 8: new Set() },
+  meanings: {},
 };
 
 export function ingestWords(payload) {
@@ -34,6 +35,14 @@ export function commonWords(length) {
 
 export function openerFor(length) {
   return data.openers[String(length)] || "";
+}
+
+export function ingestMeanings(map) {
+  data.meanings = map || {};
+}
+
+export function meaningOf(word) {
+  return data.meanings[word] || "";
 }
 
 export function dictionaryReady() {

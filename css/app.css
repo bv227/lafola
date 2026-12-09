@@ -1327,6 +1327,25 @@ html.in-game .secret-row .tile {
   font-size: 14px;
 }
 
+html.in-game .board-meaning {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  max-height: 2.5em;
+  overflow: hidden;
+  text-align: center;
+}
+
+.secret-row .tile.flip {
+  animation: secret-flip 0.28s ease;
+}
+
+@keyframes secret-flip {
+  from { transform: rotateX(80deg); }
+  to { transform: rotateX(0); }
+}
+
 .guess-list {
   flex: 1 1 auto;
   min-height: 0;
@@ -1503,10 +1522,17 @@ html.in-game .key.yok,
 html.in-game .tile.yok { background: #d9dde3; border-color: #d9dde3; color: #1f2a37; }
 
 .round-word {
-  margin: 6px 0 10px;
+  margin: 6px 0 4px;
   font-size: 2rem;
   font-weight: 800;
   letter-spacing: 0.12em;
+}
+
+.round-meaning {
+  margin: 0 0 12px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 .score-stack p {
@@ -1590,5 +1616,5 @@ html.in-game .tile.yok { background: #d9dde3; border-color: #d9dde3; color: #1f2
 .ask-card { margin: 10px 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .emoji-bubble, .turn-toast, .tile.picked { animation: none; }
+  .emoji-bubble, .turn-toast, .tile.picked, .secret-row .tile.flip { animation: none; }
 }
