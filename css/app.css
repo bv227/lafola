@@ -492,7 +492,7 @@ input[type="text"], select {
 
 .g-row.current { position: relative; }
 
-.g-row.current .g-tiles { padding-right: 36px; }
+.g-row.current .g-tiles { padding-right: 0; }
 
 .clear-row {
   position: absolute;
@@ -1299,9 +1299,18 @@ button.nick {
   min-height: 0;
   display: flex;
   gap: 4px;
+  container-type: size;
 }
 
 .play-main {
+  --who: 28px;
+  --gutter: 34px;
+  --tile-gap: 4px;
+  --tile: min(
+    68px,
+    calc((100cqi - var(--who) - var(--gutter) - (var(--cols) - 1) * var(--tile-gap)) / var(--cols)),
+    calc((100cqb - 2.4em - var(--rows) * var(--tile-gap)) / (var(--rows) + 1))
+  );
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -1313,18 +1322,21 @@ button.nick {
 html.in-game .secret-slot { margin: 0; }
 
 html.in-game .secret-row {
-  width: 100%;
-  margin: 0;
-  gap: 3px;
+  width: calc(var(--cols) * var(--tile) + (var(--cols) - 1) * var(--tile-gap));
+  margin: 0 0 0 var(--who);
+  gap: var(--tile-gap);
+  grid-template-columns: repeat(var(--cols), var(--tile));
 }
 
 html.in-game .secret-row .tile {
-  aspect-ratio: auto;
-  height: 26px;
-  width: auto;
-  border-radius: 6px;
-  border-width: 1.5px;
-  font-size: 14px;
+  width: var(--tile);
+  height: var(--tile);
+  aspect-ratio: 1 / 1;
+  max-width: 70px;
+  max-height: 70px;
+  border-radius: 8px;
+  border-width: 2px;
+  font-size: calc(var(--tile) * 0.46);
 }
 
 html.in-game .board-meaning {
@@ -1352,26 +1364,25 @@ html.in-game .board-meaning {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 3px;
+  align-items: stretch;
+  gap: var(--tile-gap, 4px);
   overflow: hidden;
-  container-type: size;
 }
 
 .g-row {
-  flex: 1 1 0;
+  flex: 0 0 auto;
   min-height: 0;
   display: flex;
   align-items: center;
   gap: 6px;
-  container-type: size;
 }
 
 .who {
-  width: clamp(16px, 42cqb, 28px);
-  height: clamp(16px, 42cqb, 28px);
+  width: var(--who, 28px);
+  height: var(--who, 28px);
   flex: none;
   border-radius: 50%;
-  font-size: clamp(9px, 22cqb, 14px);
+  font-size: 13px;
   font-style: normal;
   font-weight: 800;
   display: grid;
@@ -1384,26 +1395,28 @@ html.in-game .board-meaning {
 .who-them { background: #8ea0b3; color: #1f2a37; }
 
 .g-tiles {
-  flex: 1 1 auto;
-  align-self: stretch;
+  flex: 0 0 auto;
+  align-self: center;
   min-width: 0;
-  height: 100%;
+  width: calc(var(--cols, 5) * var(--tile, 52px) + (var(--cols, 5) - 1) * var(--tile-gap, 4px));
+  height: auto;
   display: grid;
-  grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
-  gap: clamp(3px, 1cqb, 8px);
-  container-type: size;
+  grid-template-columns: repeat(var(--cols, 5), var(--tile, 52px));
+  gap: var(--tile-gap, 4px);
 }
 
 .g-tiles .tile {
   box-sizing: border-box;
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
+  width: var(--tile, 52px);
+  height: var(--tile, 52px);
+  aspect-ratio: 1 / 1;
+  max-width: 70px;
+  max-height: 70px;
   min-width: 0;
   min-height: 0;
-  border-radius: clamp(6px, 1.4vh, 12px);
+  border-radius: 8px;
   border-width: 2px;
-  font-size: clamp(16px, min(58cqb, calc(52cqi / var(--cols, 5))), 44px);
+  font-size: calc(var(--tile, 52px) * 0.46);
 }
 
 .g-letters {
@@ -1615,6 +1628,13 @@ html.in-game .tile.yok { background: #d9dde3; border-color: #d9dde3; color: #1f2
 
 .ask-card { margin: 10px 0; }
 
+canvas.dust {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .emoji-bubble, .turn-toast, .tile.picked, .secret-row .tile.flip { animation: none; }
+  canvas.dust { display: none; }
 }

@@ -13,7 +13,7 @@ import {
   pickGameTraits,
   openedCount,
   roundOver,
-} from "./logic.js?v=13";
+} from "./logic.js?v=14";
 import {
   loadAccount,
   loadBlocks,
@@ -29,9 +29,10 @@ import {
   saveTutorialSeen,
 } from "./storage.js";
 import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js";
-import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=13";
+import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=14";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=14";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js";
-import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=13";
+import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=14";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
 
@@ -569,6 +570,8 @@ function gameHTML() {
   const low = state.inputEnabled && seconds <= 10;
   const colors = keyColors(state.guesses);
   const keysOn = state.inputEnabled && !state.thinking;
+  const typing = !state.players.some((player) => player.solved) && state.inputEnabled && left > 0;
+  const boardRows = state.guesses.length + (typing ? 1 : 0);
   return `<section class="screen screen-game kb-bottom-mode" data-testid="game">
     <header class="playbar">
       ${state.turnHint ? `<p class="turn-toast" role="status">${esc(state.turnHint)}</p>` : ""}
@@ -588,7 +591,7 @@ function gameHTML() {
     <p id="timer-sr" class="sr" aria-live="polite"></p>
     <p id="notice" class="sr" role="status">${esc(state.notice)}</p>
     <div class="play-body">
-      <div class="play-main">
+      <div class="play-main" style="--cols:${state.length || 5}; --rows:${boardRows}">
         ${secretRowHTML()}
         <div class="guess-list" data-testid="guesses">${boardHTML()}</div>
       </div>
@@ -1196,6 +1199,7 @@ function startRound() {
   state.secretReveal = 0;
   clearTimeout(secretFlipTimer);
   clearTimeout(secretExitTimer);
+  clearDust();
   for (const player of state.players) player.solved = false;
   const starter = state.round % 2 === 1 ? 0 : 1;
   state.turn = starter;
@@ -1225,6 +1229,7 @@ function beginSecretReveal() {
   state.screen = "game";
   state.inputEnabled = false;
   render();
+  dustForFinder(Boolean(state.players[0]?.solved));
   const letters = chars(state.secret);
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const step = reduce ? 0 : Math.max(70, Math.min(120, Math.floor(900 / Math.max(1, letters.length))));
@@ -1276,8 +1281,12 @@ function afterGuess() {
   state.inputEnabled = false;
   state.emojiOpen = false;
   if (roundOver(state)) {
-    if (state.players.some((player) => player.solved)) playChime();
-    beginSecretReveal();
+    if (state.players.some((player) => player.solved)) {
+      playChime();
+      beginSecretReveal();
+      return;
+    }
+    showRound();
     return;
   }
   const next = nextTurnIndex(state, state.turn);
@@ -1310,6 +1319,7 @@ function openReveal(unlock) {
   buzz();
   playBox();
   render();
+  dustForBox();
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   revealTimer = setTimeout(() => {
     if (state.revealToken !== token || state.screen !== "reveal") return;
@@ -1543,6 +1553,7 @@ function goHome() {
   clearTimeout(revealTimer);
   clearTimeout(secretFlipTimer);
   clearTimeout(secretExitTimer);
+  clearDust();
   clearTimer();
   state.screen = "home";
   state.menuOpen = false;
@@ -2083,6 +2094,7 @@ app.addEventListener("click", (event) => {
   else if (action === "skip-reveal") {
     state.revealToken += 1;
     clearTimeout(revealTimer);
+    clearDust();
     showRound();
   } else if (action === "ask-quit") {
     state.confirmQuit = true;
