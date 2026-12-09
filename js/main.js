@@ -8,9 +8,11 @@ import {
   createPlayers,
   keyColors,
   nextTurnIndex,
+  migrateProfile,
   normalizeProfile,
   openBox,
   pickGameTraits,
+  profileComplete,
   openedCount,
   roundOver,
 } from "./logic.js?v=20";
@@ -30,7 +32,7 @@ import {
   saveSettings,
   saveTutorialSeen,
 } from "./storage.js?v=20";
-import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js?v=20";
+import { aiProfile, canonicalLooking, fieldLabel, LOOKING, MESLEK_OPTIONS, traitById, traitLabel, TRAITS } from "./traits.js?v=20";
 import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=20";
 import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=20";
 import { recordLoss, recordWin, scoreOf } from "./scores.js?v=20";
@@ -103,8 +105,11 @@ const state = {
   draftOn: [],
   draftValues: {},
   draftAdult: false,
+  draftConsent: false,
+  draftMeslekOther: "",
   draftNick: "",
   draftColor: "mavi",
+  formFocus: null,
   scoreLine: "",
   scoreColor: "",
   slots: [],
@@ -227,7 +232,59 @@ function armTimer() {
   }, 200);
 }
 
+function rememberField(el) {
+  if (!el || !el.id || !el.matches?.("input, textarea, select")) return;
+  let start = null;
+  let end = null;
+  try {
+    start = el.selectionStart;
+    end = el.selectionEnd;
+  } catch {
+    /* password and some selects have no caret */
+  }
+  state.formFocus = { id: el.id, start, end };
+}
+
+function absorbForm() {
+  const nick = document.getElementById("nick");
+  if (nick) state.draftNick = nick.value;
+  const email = document.getElementById("email");
+  if (email) state.draftEmail = email.value;
+  const note = document.getElementById("note");
+  if (note) state.draftNote = note.value;
+  const invite = document.getElementById("invite-nick");
+  if (invite) state.draftInvite = invite.value;
+  const code = document.getElementById("code");
+  if (code) state.draftCode = code.value;
+  const pass1 = document.getElementById("pass1");
+  if (pass1) state.draftPass1 = pass1.value;
+  const pass2 = document.getElementById("pass2");
+  if (pass2) state.draftPass2 = pass2.value;
+  for (const field of document.querySelectorAll("[data-field]")) {
+    state.draftValues[field.dataset.field] = field.value;
+  }
+  const other = document.getElementById("meslek-other");
+  if (other) state.draftMeslekOther = other.value;
+  const adult = document.getElementById("adult");
+  if (adult) state.draftAdult = adult.checked;
+  const consent = document.getElementById("consent");
+  if (consent) state.draftConsent = consent.checked;
+  rememberField(document.activeElement);
+}
+
+function restoreFormFocus() {
+  const focus = state.formFocus;
+  if (!focus?.id) return;
+  const el = document.getElementById(focus.id);
+  if (!el || !el.matches("input, textarea, select")) return;
+  el.focus();
+  if (typeof focus.start === "number" && typeof el.setSelectionRange === "function") {
+    try { el.setSelectionRange(focus.start, focus.end); } catch { /* some input types reject a range */ }
+  }
+}
+
 function render() {
+  absorbForm();
   assignPlayerColors();
   const boardTop = document.querySelector(".board-scroll")?.scrollTop || 0;
   const keepWindow = state.screen === "profile" ? window.scrollY : 0;
@@ -247,6 +304,7 @@ function render() {
     }
   }
   syncHistory();
+  restoreFormFocus();
 }
 
 let navLock = false;
@@ -505,7 +563,7 @@ function inviteHTML() {
     <p>Karşı tarafın rumuzunu yaz. Bu denemede davet gitmez.</p>
     <form id="invite-form">
       <label for="invite-nick">Rumuz</label>
-      <input id="invite-nick" type="text" maxlength="15" autocomplete="off">
+      <input id="invite-nick" type="text" maxlength="15" autocomplete="off" value="${esc(state.draftInvite || "")}">
       <p class="notice">${esc(state.notice)}</p>
       <button type="submit" class="btn">Davet et</button>
     </form>
@@ -579,9 +637,9 @@ function passwordHTML() {
     <p>Bu bir denemedir. Şifre kaydedilmez.</p>
     <form id="password-form">
       <label for="pass1">Yeni şifre</label>
-      <input id="pass1" type="password" maxlength="40" autocomplete="new-password">
+      <input id="pass1" type="password" maxlength="40" autocomplete="new-password" value="${esc(state.draftPass1 || "")}">
       <label for="pass2">Yeniden</label>
-      <input id="pass2" type="password" maxlength="40" autocomplete="new-password">
+      <input id="pass2" type="password" maxlength="40" autocomplete="new-password" value="${esc(state.draftPass2 || "")}">
       <p class="notice">${esc(state.notice)}</p>
       <button type="submit" class="btn">Kaydet</button>
     </form>
@@ -598,7 +656,7 @@ function contactHTML() {
     <p>Bu denemede mesaj gitmez. Yine de notunu yazabilirsin.</p>
     <form id="contact-form">
       <label for="note">Notun</label>
-      <input id="note" type="text" maxlength="80" autocomplete="off">
+      <input id="note" type="text" maxlength="80" autocomplete="off" value="${esc(state.draftNote || "")}">
       <p class="notice">${esc(state.notice)}</p>
       <button type="submit" class="btn">Gönder</button>
     </form>
@@ -674,7 +732,7 @@ function codeHTML() {
     <p>Bu denemede e-posta gitmez. Kodun: <strong>${esc(state.mockCode)}</strong></p>
     <form id="code-form">
       <label for="code">6 rakam</label>
-      <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+      <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" value="${esc(state.draftCode || "")}">
       <p id="form-notice" class="notice" role="status">${esc(state.notice)}</p>
       <button type="submit" class="btn">Onayla</button>
     </form>
@@ -698,7 +756,7 @@ function nickHTML() {
       <div class="nick-pick">
         <div class="nick-field">
           <label for="nick">Rumuz</label>
-          <input id="nick" type="text" maxlength="15" autocomplete="off" value="${esc(state.draftNick || "")}">
+          <input id="nick" type="text" maxlength="15" autocomplete="off" value="${esc(state.draftNick || "")}"${colorById(state.draftColor) ? ` style="color:${colorById(state.draftColor).hex}"` : ""}>
         </div>
         ${guest ? "" : colorSwatches()}
       </div>
@@ -712,21 +770,30 @@ function nickHTML() {
 function profileHTML() {
   const guest = state.profileSlot === 1;
   const rows = TRAITS.map((trait) => `<div class="field on">
-      <label for="f-${trait.id}">${esc(trait.label)}</label>
+      ${trait.type === "chips"
+        ? `<span class="field-label" id="label-${trait.id}">${esc(fieldLabel(trait))}</span>`
+        : `<label for="f-${trait.id}">${esc(fieldLabel(trait))}</label>`}
       ${fieldControl(trait, state.draftValues[trait.id] || "")}
     </div>`).join("");
   return `<section class="screen" data-testid="profile">
     ${state.profileReturn === "round" ? stageHTML(["Eşleşme"]) : ""}
     <p class="eyebrow">${guest ? "Oyuncu 2" : esc(state.draftNick || "Rumuz")}</p>
     <h1>${guest ? "Oyuncu 2 özellikleri" : "Özelliklerini yaz"}</h1>
-    <p>Rumuzun: <strong>${esc(state.draftNick || "")}</strong>. Hepsini doldur. Her özellik oyunda bir kutu olur.</p>
+    <p>Rumuzun: <strong>${esc(state.draftNick || "")}</strong>. Cinsiyet, yaş, şehir, medeni durum ve ne aradığın gerekli. Diğerleri isteğe bağlı. Doldurduğun her özellik oyunda bir kutu olur.</p>
     <form id="profile-form">
       ${rows}
+      <div class="field">
+        <span class="field-label">Fotoğraf (isteğe bağlı)</span>
+        <p class="fine">Fotoğraf bu denemede yüklenmez.</p>
+      </div>
       <label class="check">
         <input type="checkbox" id="adult" ${state.draftAdult ? "checked" : ""}>
         <span>18 yaşından büyük olduğumu belirtiyorum. Bu bir kimlik doğrulaması değildir.</span>
       </label>
-      <p class="legal">Fotoğraf bu prototipte yok. Gerçek uygulamada olsa bile en son açılır. Kimlik doğrulama ve 18+ zorunludur; burada doğrulama yapılmaz.</p>
+      <label class="check">
+        <input type="checkbox" id="consent" ${state.draftConsent ? "checked" : ""}>
+        <span>Profil bilgilerimin oyun sırasında rakibime adım adım açılmasını kabul ediyorum.</span>
+      </label>
       <p id="form-notice" class="notice" role="status">${esc(state.notice)}</p>
       <button type="submit" class="btn">Kaydet</button>
     </form>
@@ -735,16 +802,29 @@ function profileHTML() {
 }
 
 function fieldControl(trait, value) {
+  if (trait.type === "chips") {
+    const picked = new Set(canonicalLooking(value).split(", ").filter(Boolean));
+    const chips = LOOKING.map((name) => `<button type="button" class="chip ${picked.has(name) ? "on" : ""}" data-action="toggle-looking" data-looking="${esc(name)}" aria-pressed="${picked.has(name)}">${esc(name)}</button>`).join("");
+    return `<div class="chips" role="group" aria-labelledby="label-${trait.id}">${chips}</div>`;
+  }
+  if (trait.type === "meslek") {
+    const selected = MESLEK_OPTIONS.includes(value) ? value : "";
+    const options = [`<option value="">Seç</option>`].concat(
+      trait.options.map((option) => `<option value="${esc(option)}" ${option === selected ? "selected" : ""}>${esc(option)}</option>`),
+    );
+    const extra = selected === "Diğer"
+      ? `<input id="meslek-other" type="text" maxlength="40" aria-label="Diğer meslek" placeholder="Mesleğini yaz" value="${esc(state.draftMeslekOther || "")}" autocomplete="off">`
+      : "";
+    return `<select id="f-${trait.id}" data-field="${trait.id}">${options.join("")}</select>${extra}`;
+  }
   if (trait.type === "select") {
     const options = [`<option value="">Seç</option>`].concat(
       trait.options.map((option) => `<option value="${esc(option)}" ${option === value ? "selected" : ""}>${esc(option)}</option>`),
     );
     return `<select id="f-${trait.id}" data-field="${trait.id}">${options.join("")}</select>`;
   }
-  if (trait.type === "number") {
-    return `<input id="f-${trait.id}" data-field="${trait.id}" type="text" inputmode="numeric" maxlength="2" placeholder="18+" value="${esc(value)}" autocomplete="off">`;
-  }
-  return `<input id="f-${trait.id}" data-field="${trait.id}" type="text" maxlength="40" placeholder="${esc(trait.placeholder || "")}" value="${esc(value)}" autocomplete="off">`;
+  const max = trait.max || 40;
+  return `<input id="f-${trait.id}" data-field="${trait.id}" type="text" maxlength="${max}" placeholder="${esc(trait.placeholder || "")}" value="${esc(value)}" autocomplete="off">`;
 }
 
 function passHTML() {
@@ -830,6 +910,8 @@ const SHORT_TRAIT = {
   kitap: ["Kitap", "Kit"],
   muzik: ["Müzik", "Müz"],
   film: ["Film", "Film"],
+  arayis: ["Arıyor", "Arı"],
+  cumle: ["Cümle", "Cüm"],
 };
 
 function shortTrait(id, length) {
@@ -1348,8 +1430,8 @@ function typedWord() {
 }
 
 function profileReady(profile) {
-  if (!profile?.adult || !profile.values || !checkNick(profile.nick || "").nick) return false;
-  return TRAITS.every((trait) => String(profile.values[trait.id] || "").trim());
+  if (!profileComplete(profile)) return false;
+  return Boolean(checkNick(profile.nick || "").nick);
 }
 
 function showTurnHint() {
@@ -1831,11 +1913,20 @@ function goHome() {
 }
 
 function openDraft(profile) {
+  const safe = profile ? migrateProfile(profile) : null;
   state.draftOn = TRAITS.map((trait) => trait.id);
-  state.draftValues = { ...(profile?.values || {}) };
-  state.draftAdult = Boolean(profile?.adult);
-  state.draftNick = profile?.nick || state.draftNick || "";
+  state.draftValues = { ...(safe?.values || {}) };
+  state.draftAdult = Boolean(safe?.adult);
+  state.draftConsent = Boolean(safe?.consent);
+  state.draftNick = safe?.nick || state.draftNick || "";
   state.draftColor = loadColorId(state.draftNick) || "mavi";
+  const meslek = String(state.draftValues.meslek || "");
+  if (meslek && !MESLEK_OPTIONS.includes(meslek)) {
+    state.draftMeslekOther = meslek;
+    state.draftValues.meslek = "Diğer";
+  } else {
+    state.draftMeslekOther = "";
+  }
   state.notice = "";
 }
 
@@ -1865,13 +1956,16 @@ function continueAfterAuth() {
 function scrapeProfile() {
   const values = { ...state.draftValues };
   for (const trait of TRAITS) {
+    if (trait.type === "chips") continue;
     const field = document.querySelector(`[data-field="${trait.id}"]`);
     if (field) values[trait.id] = field.value.trim();
   }
+  const other = document.getElementById("meslek-other");
   return {
-    order: TRAITS.map((trait) => trait.id),
     values,
+    meslekNote: other ? other.value.trim() : String(state.draftMeslekOther || "").trim(),
     adult: Boolean(document.getElementById("adult")?.checked),
+    consent: Boolean(document.getElementById("consent")?.checked),
   };
 }
 
@@ -1886,7 +1980,7 @@ function onSaveProfile(event) {
     render();
     return;
   }
-  const result = normalizeProfile(draft, TRAITS.map((trait) => trait.id));
+  const result = normalizeProfile(draft);
   if (result.error) {
     state.notice = result.error;
     if (notice) notice.textContent = result.error;
@@ -2200,6 +2294,14 @@ app.addEventListener("click", (event) => {
     state.aiLevel = aiLevelById(el.dataset.level).id;
     saveAiLevel(state.aiLevel);
     onMode("ai");
+  } else if (action === "toggle-looking") {
+    const name = el.dataset.looking;
+    if (!LOOKING.includes(name)) return;
+    const picked = new Set(canonicalLooking(state.draftValues.arayis).split(", ").filter(Boolean));
+    if (picked.has(name)) picked.delete(name);
+    else picked.add(name);
+    state.draftValues.arayis = LOOKING.filter((item) => picked.has(item)).join(", ");
+    render();
   } else if (action === "pick-color") {
     if (colorById(el.dataset.color)) {
       state.draftColor = el.dataset.color;
@@ -2367,6 +2469,10 @@ app.addEventListener("click", (event) => {
   } else if (action === "quit-yes") goHome();
 });
 
+app.addEventListener("change", (event) => {
+  if (event.target?.id === "f-meslek") render();
+});
+
 app.addEventListener("submit", (event) => {
   if (event.target.id === "profile-form") onSaveProfile(event);
   else if (event.target.id === "nick-form") onNickSubmit(event);
@@ -2395,6 +2501,11 @@ document.addEventListener("keydown", (event) => {
     }
   }
 });
+
+document.addEventListener("pointerdown", () => rememberField(document.activeElement), true);
+document.addEventListener("focusin", (event) => rememberField(event.target));
+document.addEventListener("keyup", (event) => rememberField(event.target));
+document.addEventListener("selectionchange", () => rememberField(document.activeElement));
 
 async function boot() {
   try {

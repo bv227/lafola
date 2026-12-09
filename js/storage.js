@@ -1,3 +1,5 @@
+import { migrateProfile } from "./logic.js?v=20";
+
 const KEYS = {
   profile: "oyunAdi.profile.v1",
   daily: "oyunAdi.daily.v1",
@@ -29,9 +31,11 @@ function write(key, value) {
 }
 
 export function loadProfile() {
-  const data = read(KEYS.profile);
-  if (!data || !Array.isArray(data.order) || !data.values || !data.adult) return null;
-  return data;
+  try {
+    return migrateProfile(read(KEYS.profile));
+  } catch {
+    return null;
+  }
 }
 
 export function saveProfile(profile) {
