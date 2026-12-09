@@ -5,7 +5,6 @@ import {
   checkNick,
   commitGuess,
   commitTimeout,
-  consumeGame,
   createPlayers,
   keyColors,
   nextTurnIndex,
@@ -13,20 +12,17 @@ import {
   openBox,
   pickGameTraits,
   openedCount,
-  remainingGames,
   roundOver,
-} from "./logic.js?v=9";
+} from "./logic.js?v=10";
 import {
   loadAccount,
   loadBlocks,
-  loadDaily,
   loadGames,
   loadProfile,
   loadSettings,
   loadTutorialSeen,
   saveAccount,
   saveBlocks,
-  saveDaily,
   saveGames,
   saveProfile,
   saveSettings,
@@ -122,7 +118,6 @@ const state = {
   menuOpen: false,
   pendingMode: null,
   confirm: null,
-  dailyLeft: CONFIG.dailyFreeGames,
 };
 
 function esc(value) {
@@ -207,7 +202,6 @@ function screenHTML() {
     case "settings": return settingsHTML();
     case "contact": return contactHTML();
     case "password": return passwordHTML();
-    case "limit": return limitHTML();
     case "signup": return signupHTML();
     case "code": return codeHTML();
     case "nick": return nickHTML();
@@ -259,7 +253,6 @@ function tutorialHTML() {
 }
 
 function homeHTML() {
-  state.dailyLeft = remainingGames(loadDaily());
   const waiting = loadGames().some((game) => game.yourTurn && game.status === "open");
   return `<section class="screen" data-testid="home">
     <div class="home-top">
@@ -435,21 +428,6 @@ function confirmHTML() {
     <button type="button" class="btn" data-action="confirm-yes">Evet</button>
     <button type="button" class="btn peach" data-action="confirm-no">Vazgeç</button>
   </div></div>`;
-}
-
-function limitHTML() {
-  return `<section class="screen" data-testid="limit">
-    <p class="eyebrow">Günlük sınır</p>
-    <h1>Bugünkü oyunların bitti</h1>
-    <p>Her gün ${CONFIG.dailyFreeGames} oyun ücretsiz. Yarın yine oynayabilirsin.</p>
-    <div class="card">
-      <h2>${esc(CONFIG.subscriptionLabel)}</h2>
-      <p>Bu prototipte ödeme alınmaz.</p>
-      <button type="button" class="btn" disabled>Ödeme kapalı</button>
-    </div>
-    <p class="legal">Gerçek uygulamada kimlik doğrulama ve 18 yaş sınırı zorunludur.</p>
-    <button type="button" class="btn peach" data-action="home">Ana sayfa</button>
-  </section>`;
 }
 
 function lengthHTML() {
@@ -908,7 +886,7 @@ function quitBox() {
   if (!state.confirmQuit) return "";
   return `<div class="modal"><div class="card">
     <h2>Oyundan çıkılsın mı?</h2>
-    <p>Harf sayısını seçtiysen bu oyun günlük hakktan düşmüş sayılır.</p>
+    <p>Çıkınca bu oyun kapanır.</p>
     <button type="button" class="btn" data-action="quit-yes">Çık</button>
     <button type="button" class="btn peach" data-action="quit-no">Vazgeç</button>
   </div></div>`;
@@ -1013,16 +991,16 @@ function boardHTML() {
   const rows = state.guesses.map((guess, index) => {
     const fresh = index === state.guesses.length - 1 ? " fresh" : "";
     if (guess.timeout) {
-      return `<div class="g-row${fresh}">${whoMarker(guess.by ?? 0)}<span class="g-tiles g-timeout">Süre bitti</span></div>`;
+      return `<div class="g-row${fresh}">${whoMarker(guess.by ?? 0)}<span class="g-tiles g-timeout" style="--cols:${length}">Süre bitti</span></div>`;
     }
     const letters = chars(guess.word);
-    return `<div class="g-row${fresh}">${whoMarker(guess.by ?? 0)}<span class="g-tiles">${letters.map((letter, i) => tile(letter, guess.marks[i])).join("")}</span></div>`;
+    return `<div class="g-row${fresh}">${whoMarker(guess.by ?? 0)}<span class="g-tiles" style="--cols:${length}">${letters.map((letter, i) => tile(letter, guess.marks[i])).join("")}</span></div>`;
   });
   const remaining = Math.max(0, state.budget - state.guesses.length);
   const solved = state.players.some((player) => player.solved);
   if (!solved && state.inputEnabled && remaining > 0) {
     const cells = Array.from({ length }, (_, index) => state.slots?.[index] || "");
-    rows.push(`<div class="g-row current ${state.shake ? "shake" : ""}">${whoMarker(state.turn)}<span class="g-tiles">${cells.map((letter, index) => tile(letter, "", true, index)).join("")}</span></div>`);
+    rows.push(`<div class="g-row current ${state.shake ? "shake" : ""}">${whoMarker(state.turn)}<span class="g-tiles" style="--cols:${length}">${cells.map((letter, index) => tile(letter, "", true, index)).join("")}</span></div>`);
   }
   return rows.join("");
 }
@@ -1261,20 +1239,6 @@ function openReveal(unlock) {
   }, reduce ? 600 : 2800);
 }
 
-function ensureConsumed() {
-  if (state.consumed) return true;
-  const daily = loadDaily();
-  if (remainingGames(daily) <= 0) {
-    state.screen = "limit";
-    render();
-    return false;
-  }
-  saveDaily(consumeGame(daily));
-  state.consumed = true;
-  state.dailyLeft = remainingGames(loadDaily());
-  return true;
-}
-
 function onChooseLength(n) {
   const length = Number(n);
   if (![5, 6, 7, 8].includes(length)) return;
@@ -1284,7 +1248,6 @@ function onChooseLength(n) {
     render();
     return;
   }
-  if (!ensureConsumed()) return;
   state.screen = "matching";
   render();
 }
@@ -1615,11 +1578,6 @@ function onEditProfile() {
 }
 
 function onMode(mode) {
-  if (remainingGames(loadDaily()) <= 0) {
-    state.screen = "limit";
-    render();
-    return;
-  }
   state.mode = mode;
   state.consumed = false;
   state.dealt = false;
@@ -2095,7 +2053,6 @@ async function boot() {
   state.settings = loadSettings();
   state.screen = "home";
   document.addEventListener("pointerdown", () => unlockAudio(), { passive: true });
-  state.dailyLeft = remainingGames(loadDaily());
   render();
   window.__oyun = {
     get state() {

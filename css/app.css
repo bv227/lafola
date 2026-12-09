@@ -1289,24 +1289,26 @@ html.in-game .secret-row .tile {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  overflow-x: hidden;
-  overflow-y: auto;
+  gap: 3px;
+  overflow: hidden;
+  container-type: size;
 }
 
 .g-row {
-  flex: 0 0 10%;
+  flex: 1 1 0;
   min-height: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  container-type: size;
 }
 
 .who {
-  width: 14px;
-  height: 14px;
+  width: clamp(16px, 42cqb, 28px);
+  height: clamp(16px, 42cqb, 28px);
   flex: none;
   border-radius: 50%;
-  font-size: 8px;
+  font-size: clamp(9px, 22cqb, 14px);
   font-style: normal;
   font-weight: 800;
   display: grid;
@@ -1319,21 +1321,26 @@ html.in-game .secret-row .tile {
 .who-them { background: #8ea0b3; color: #1f2a37; }
 
 .g-tiles {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  flex: 1 1 auto;
+  align-self: stretch;
   min-width: 0;
-  height: 78%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
+  gap: clamp(3px, 1cqb, 8px);
+  container-type: size;
 }
 
 .g-tiles .tile {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
   aspect-ratio: auto;
-  width: clamp(15px, 2.8vh, 24px);
-  height: clamp(15px, 2.8vh, 24px);
-  flex: 0 0 auto;
-  border-radius: 4px;
-  border-width: 1.5px;
-  font-size: clamp(10px, 1.8vh, 14px);
+  min-width: 0;
+  min-height: 0;
+  border-radius: clamp(6px, 1.4vh, 12px);
+  border-width: 2px;
+  font-size: clamp(16px, min(58cqb, calc(52cqi / var(--cols, 5))), 44px);
 }
 
 .g-letters {
