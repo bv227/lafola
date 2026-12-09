@@ -1,5 +1,5 @@
-import { AI_LEVELS, aiLevelById, chooseAiGuess } from "./ai.js?v=23";
-import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=23";
+import { AI_LEVELS, aiLevelById, chooseAiGuess } from "./ai.js?v=24";
+import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=24";
 import {
   closedBoxIndexes,
   checkNick,
@@ -16,7 +16,7 @@ import {
   profileComplete,
   openedCount,
   roundOver,
-} from "./logic.js?v=23";
+} from "./logic.js?v=24";
 import {
   loadAccount,
   loadAiLevel,
@@ -34,14 +34,14 @@ import {
   saveSettings,
   saveShareConsent,
   saveTutorialSeen,
-} from "./storage.js?v=23";
-import { aiProfile, canonicalLooking, fieldLabel, LOOKING, MESLEK_OPTIONS, traitById, traitLabel, TRAITS } from "./traits.js?v=23";
-import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=23";
-import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=23";
-import { recordLoss, recordWin, scoreOf } from "./scores.js?v=23";
-import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=23";
-import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=23";
-import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=23";
+} from "./storage.js?v=24";
+import { aiProfile, canonicalLooking, fieldLabel, LOOKING, MESLEK_OPTIONS, traitById, traitLabel, TRAITS } from "./traits.js?v=24";
+import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=24";
+import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=24";
+import { recordLoss, recordWin, scoreOf } from "./scores.js?v=24";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=24";
+import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=24";
+import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=24";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
 
@@ -1475,6 +1475,24 @@ function paintTyped() {
   document.querySelector(".clear-row")?.classList.toggle("is-hidden", !(state.slots || []).some(Boolean));
   const notice = document.getElementById("notice");
   if (notice && !state.notice) notice.textContent = "";
+  if (!state.shake || !state.notice) {
+    clearTimeout(guessToastTimer);
+    document.querySelector(".guess-toast")?.remove();
+  }
+}
+
+let guessToastTimer = 0;
+function scheduleGuessToastHide() {
+  clearTimeout(guessToastTimer);
+  guessToastTimer = setTimeout(() => {
+    if (!state.shake) return;
+    state.shake = false;
+    state.notice = "";
+    document.querySelector(".guess-toast")?.remove();
+    document.querySelector(".g-row.current")?.classList.remove("shake");
+    const notice = document.getElementById("notice");
+    if (notice) notice.textContent = "";
+  }, 2200);
 }
 
 function resetSlots() {
@@ -1792,6 +1810,7 @@ function onSubmit() {
   const result = commitGuess(state, state.typed, isValidWord);
   if (!result.ok) {
     render();
+    scheduleGuessToastHide();
     return;
   }
   if (result.solved) {
@@ -2656,12 +2675,12 @@ document.addEventListener("selectionchange", () => rememberField(document.active
 
 async function boot() {
   try {
-    const response = await fetch("./data/words.json?v=23");
+    const response = await fetch("./data/words.json?v=24");
     if (!response.ok) throw new Error(String(response.status));
     ingestWords(await response.json());
     if (!dictionaryReady()) throw new Error("empty");
     try {
-      const meanings = await fetch("./data/meanings.json?v=23");
+      const meanings = await fetch("./data/meanings.json?v=24");
       if (meanings.ok) ingestMeanings(await meanings.json());
     } catch {
       ingestMeanings({});
