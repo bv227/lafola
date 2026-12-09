@@ -1,6 +1,6 @@
-import { CONFIG, guessBudget } from "./config.js?v=24";
-import { canonicalLooking, canonicalMeslek, TRAITS, traitLabel } from "./traits.js?v=24";
-import { chars, LETTERS, onlyTurkish, trLower, trUpper } from "./turkish.js?v=24";
+import { CONFIG, guessBudget } from "./config.js?v=25";
+import { canonicalLooking, canonicalMeslek, TRAITS, traitLabel } from "./traits.js?v=25";
+import { chars, LETTERS, onlyTurkish, trLower, trUpper } from "./turkish.js?v=25";
 
 export const MARK = {
   DOGRU: "dogru",
