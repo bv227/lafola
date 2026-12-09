@@ -1,3 +1,5 @@
+const GOLD = ["#D4A537", "#F0D078", "#8C6B1F"];
+
 let pending = 0;
 let frame = 0;
 let canvas = null;
@@ -11,54 +13,43 @@ export function clearDust() {
   canvas = null;
 }
 
-export function dustForFinder(color) {
-  sprinkle(shades(color), ".secret-row", { duration: 1900, count: 72, mode: "fall" });
+export function dustForFinder() {
+  if (reduced()) return;
+  const row = document.querySelector(".secret-row");
+  if (!row) return;
+  const rect = row.getBoundingClientRect();
+  const skyBottom = Math.max(0, rect.top - 4);
+  const skyTop = Math.max(0, skyBottom - 220);
+  const height = skyBottom - skyTop;
+  if (height < 24) return;
+  launchFirework(rect.left - 36, skyTop, rect.width + 72, height, 1900);
 }
 
-export function dustForBox(color) {
-  sprinkle(shades(color || "#F7F6FA"), ".gift", { duration: 1700, delay: 200, count: 48, mode: "burst" });
+export function dustForBox() {
+  if (reduced()) return;
+  const gift = document.querySelector(".gift");
+  if (!gift) return;
+  const rect = gift.getBoundingClientRect();
+  const pad = 70;
+  launchFirework(
+    rect.left + rect.width / 2 - pad,
+    rect.top + rect.height / 2 - pad,
+    pad * 2,
+    pad * 2,
+    1200,
+    { bursts: 1, count: 18, gravity: 70, fromCenter: true, scale: 0.45 },
+  );
 }
 
-function shades(hex) {
-  const base = safeHex(hex);
-  return [base, mix(base, "#ffffff", 0.4), mix(base, "#ffffff", 0.72), "#ffffff"];
+function reduced() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function safeHex(hex) {
-  return /^#[0-9a-fA-F]{6}$/.test(String(hex || "")) ? String(hex) : "#3B82F6";
-}
-
-function mix(hex, other, amount) {
-  const a = rgb(hex);
-  const b = rgb(other);
-  const channel = (index) => Math.round(a[index] + (b[index] - a[index]) * amount);
-  return `rgb(${channel(0)}, ${channel(1)}, ${channel(2)})`;
-}
-
-function rgb(hex) {
-  const value = hex.replace("#", "");
-  return [0, 2, 4].map((start) => parseInt(value.slice(start, start + 2), 16) || 255);
-}
-
-function sprinkle(colors, selector, options) {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  clearTimeout(pending);
-  pending = setTimeout(() => {
-    pending = 0;
-    const target = document.querySelector(selector);
-    if (!target) return;
-    spawn(target, colors, options);
-  }, options.delay || 0);
-}
-
-function spawn(target, colors, { duration, count, mode }) {
-  cancelAnimationFrame(frame);
-  canvas?.remove();
-  const rect = target.getBoundingClientRect();
-  if (rect.width < 2 || rect.height < 2) return;
-  const pad = 56;
-  const width = rect.width + pad * 2;
-  const height = rect.height + pad * 2;
+function launchFirework(left, top, width, height, duration, options = {}) {
+  clearDust();
+  const bursts = options.bursts || 3;
+  const count = options.count || 24;
+  const gravity = options.gravity || 220;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const node = document.createElement("canvas");
   node.className = "dust";
@@ -67,39 +58,70 @@ function spawn(target, colors, { duration, count, mode }) {
   node.height = Math.ceil(height * dpr);
   node.style.width = `${width}px`;
   node.style.height = `${height}px`;
-  node.style.left = `${rect.left - pad}px`;
-  node.style.top = `${rect.top - pad}px`;
+  node.style.left = `${left}px`;
+  node.style.top = `${top}px`;
   document.body.appendChild(node);
   canvas = node;
   const ctx = node.getContext("2d");
   ctx.scale(dpr, dpr);
-  const specks = Array.from({ length: count }, () => speck(width, height, pad, rect, colors, mode));
+  const originX = width / 2;
+  const originY = options.fromCenter ? height / 2 : height - 4;
+  const scale = options.scale || 1;
+  const sparks = [];
+  for (let burst = 0; burst < bursts; burst += 1) {
+    const delay = burst * 0.22;
+    const many = count + (burst === 1 ? 6 : 0);
+    for (let i = 0; i < many; i += 1) {
+      const angle = options.fromCenter
+        ? Math.random() * Math.PI * 2
+        : -Math.PI * (0.08 + Math.random() * 0.84);
+      const speed = 70 + Math.random() * 150;
+      sparks.push({
+        x: originX,
+        y: originY,
+        px: originX,
+        py: originY,
+        vx: Math.cos(angle) * speed * scale,
+        vy: Math.sin(angle) * speed * scale,
+        g: gravity,
+        life: 0.55 + Math.random() * 0.55,
+        delay,
+        size: 1.7 + Math.random() * 2.1,
+        color: GOLD[i % GOLD.length],
+      });
+    }
+  }
   const started = performance.now();
   const draw = (now) => {
     const t = (now - started) / 1000;
     ctx.clearRect(0, 0, width, height);
     let alive = false;
-    for (const item of specks) {
-      const age = t - item.delay;
+    for (const spark of sparks) {
+      const age = t - spark.delay;
       if (age < 0) {
         alive = true;
         continue;
       }
-      if (age > item.life) continue;
+      if (age > spark.life) continue;
       alive = true;
-      const fade = 1 - age / item.life;
-      const twinkle = 0.55 + 0.45 * Math.abs(Math.sin(age * 16 + item.phase));
-      const x = item.x + item.vx * age;
-      const y = item.y + item.vy * age + item.g * age * age;
-      ctx.fillStyle = item.color;
-      ctx.globalAlpha = Math.max(0, fade * twinkle * 0.4);
+      const x = spark.x + spark.vx * age;
+      const y = spark.y + spark.vy * age + 0.5 * spark.g * age * age;
+      if (y > height + 8) continue;
+      const fade = 1 - age / spark.life;
+      ctx.strokeStyle = spark.color;
+      ctx.fillStyle = spark.color;
+      ctx.globalAlpha = Math.max(0, fade * 0.55);
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(x, y, item.size * 2.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = Math.max(0, fade * twinkle);
+      ctx.moveTo(spark.px, spark.py);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.globalAlpha = Math.max(0, fade);
       ctx.beginPath();
-      ctx.arc(x, y, item.size, 0, Math.PI * 2);
+      ctx.arc(x, y, spark.size, 0, Math.PI * 2);
       ctx.fill();
+      spark.px = x;
+      spark.py = y;
     }
     ctx.globalAlpha = 1;
     if (alive && t < duration / 1000 && canvas === node) frame = requestAnimationFrame(draw);
@@ -110,37 +132,4 @@ function spawn(target, colors, { duration, count, mode }) {
     }
   };
   frame = requestAnimationFrame(draw);
-}
-
-function speck(width, height, pad, rect, colors, mode) {
-  const color = colors[Math.floor(Math.random() * colors.length)];
-  const phase = Math.random() * Math.PI * 2;
-  if (mode === "burst") {
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 28 + Math.random() * 70;
-    return {
-      x: width / 2,
-      y: height / 2,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 12,
-      g: 22,
-      life: 0.8 + Math.random() * 0.7,
-      delay: Math.random() * 0.18,
-      size: 2.8 + Math.random() * 3.4,
-      color,
-      phase,
-    };
-  }
-  return {
-    x: pad * 0.35 + Math.random() * (rect.width + pad),
-    y: Math.random() * pad,
-    vx: (Math.random() - 0.5) * 28,
-    vy: 22 + Math.random() * 46,
-    g: 10,
-    life: 0.9 + Math.random() * 0.8,
-    delay: Math.random() * 0.45,
-    size: 2.6 + Math.random() * 3.6,
-    color,
-    phase,
-  };
 }

@@ -7,6 +7,7 @@ const KEYS = {
   settings: "oyunAdi.settings.v1",
   games: "oyunAdi.games.v1",
   blocks: "oyunAdi.blocks.v1",
+  aiLevel: "lafola.aiLevel.v1",
 };
 
 function read(key) {
@@ -100,6 +101,16 @@ export function loadBlocks() {
 
 export function saveBlocks(blocks) {
   return write(KEYS.blocks, blocks);
+}
+
+export function loadAiLevel() {
+  const data = read(KEYS.aiLevel);
+  return data === "lafazan" || data === "cambaz" || data === "ebesi" ? data : "ebesi";
+}
+
+export function saveAiLevel(level) {
+  const next = level === "lafazan" || level === "cambaz" ? level : "ebesi";
+  return write(KEYS.aiLevel, next);
 }
 
 export function loadAccount() {
