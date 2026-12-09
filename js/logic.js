@@ -1,4 +1,4 @@
-import { CONFIG, guessBudget } from "./config.js";
+import { CONFIG, guessBudget } from "./config.js?v=15";
 import { traitLabel } from "./traits.js";
 import { chars, LETTERS, onlyTurkish, trLower, trUpper } from "./turkish.js";
 
@@ -237,14 +237,10 @@ export function normalizeProfile(draft, requiredIds) {
   return { profile: { order: ids.slice(), values, adult: true } };
 }
 
-export function pickGameTraits(profile, count = CONFIG.boxCount, rng = Math.random) {
+export function pickGameTraits(profile) {
   const ids = [...(profile?.order || [])].filter((id) => String(profile.values?.[id] ?? "").trim());
-  for (let i = ids.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-  }
   return {
-    order: ids.slice(0, count),
+    order: ids,
     values: profile?.values || {},
     adult: Boolean(profile?.adult),
     synthetic: Boolean(profile?.synthetic),
