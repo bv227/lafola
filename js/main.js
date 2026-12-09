@@ -1,9 +1,10 @@
-import { AI_LEVELS, aiLevelById, chooseAiGuess } from "./ai.js?v=20";
-import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=20";
+import { AI_LEVELS, aiLevelById, chooseAiGuess } from "./ai.js?v=21";
+import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=21";
 import {
   closedBoxIndexes,
   checkNick,
   commitGuess,
+  commitPass,
   commitTimeout,
   createPlayers,
   keyColors,
@@ -15,7 +16,7 @@ import {
   profileComplete,
   openedCount,
   roundOver,
-} from "./logic.js?v=20";
+} from "./logic.js?v=21";
 import {
   loadAccount,
   loadAiLevel,
@@ -23,6 +24,7 @@ import {
   loadGames,
   loadProfile,
   loadSettings,
+  loadShareConsent,
   loadTutorialSeen,
   saveAccount,
   saveAiLevel,
@@ -30,15 +32,16 @@ import {
   saveGames,
   saveProfile,
   saveSettings,
+  saveShareConsent,
   saveTutorialSeen,
-} from "./storage.js?v=20";
-import { aiProfile, canonicalLooking, fieldLabel, LOOKING, MESLEK_OPTIONS, traitById, traitLabel, TRAITS } from "./traits.js?v=20";
-import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=20";
-import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=20";
-import { recordLoss, recordWin, scoreOf } from "./scores.js?v=20";
-import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=20";
-import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=20";
-import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=20";
+} from "./storage.js?v=21";
+import { aiProfile, canonicalLooking, fieldLabel, LOOKING, MESLEK_OPTIONS, traitById, traitLabel, TRAITS } from "./traits.js?v=21";
+import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=21";
+import { clearDust, dustForBox, dustForSolve } from "./dust.js?v=21";
+import { recordLoss, recordWin, scoreOf } from "./scores.js?v=21";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=21";
+import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=21";
+import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=21";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
 
@@ -69,6 +72,7 @@ let timerId = null;
 let revealTimer = null;
 let hintTimer = null;
 let secretFlipTimer = null;
+let guessFlipTimer = null;
 let secretExitTimer = null;
 let bubbleSerial = 1;
 
@@ -105,13 +109,13 @@ const state = {
   draftOn: [],
   draftValues: {},
   draftAdult: false,
-  draftConsent: false,
   draftMeslekOther: "",
   draftNick: "",
   draftColor: "mavi",
   formFocus: null,
   scoreLine: "",
   scoreColor: "",
+  scoreParts: null,
   slots: [],
   cursor: -1,
   mockCode: "",
@@ -172,14 +176,15 @@ function awardWordScore() {
   if (!winner) {
     state.scoreLine = "";
     state.scoreColor = "";
+    state.scoreParts = null;
     return;
   }
   const loser = state.players.find((player) => player !== winner);
   const scored = recordWin(scoreNick(winner), state.length);
   recordLoss(scoreNick(loser));
-  state.scoreLine = scored?.text || "";
+  state.scoreParts = scored && !winner.ai ? scored : null;
+  state.scoreLine = scored && !winner.ai ? scored.text : "";
   state.scoreColor = winner.color || "";
-  if (scored) showScorePop(scored.text, winner.color || "#3B82F6");
 }
 
 function esc(value) {
@@ -267,8 +272,6 @@ function absorbForm() {
   if (other) state.draftMeslekOther = other.value;
   const adult = document.getElementById("adult");
   if (adult) state.draftAdult = adult.checked;
-  const consent = document.getElementById("consent");
-  if (consent) state.draftConsent = consent.checked;
   rememberField(document.activeElement);
 }
 
@@ -393,6 +396,10 @@ window.addEventListener("popstate", (event) => {
 });
 
 function screenHTML() {
+  return `${screenBody()}${confirmHTML()}`;
+}
+
+function screenBody() {
   switch (state.screen) {
     case "tutorial": return tutorialHTML();
     case "home": return homeHTML();
@@ -415,6 +422,7 @@ function screenHTML() {
     case "game": return gameHTML();
     case "boxes": return boxesHTML();
     case "reveal": return revealHTML();
+    case "solve": return solveHTML();
     case "round": return roundHTML();
     case "continue": return continueHTML();
     case "stopped":
@@ -451,7 +459,6 @@ function tutorialHTML() {
     <p>${esc(step.body)}</p>
     <div class="dots">${TUTORIAL.map((_, i) => `<i class="${i === state.tutorialStep ? "on" : ""}"></i>`).join("")}</div>
     <button type="button" class="btn" data-action="tutorial-next">${last ? "Başla" : "İleri"}</button>
-    <button type="button" class="text-btn" data-action="tutorial-skip">Atla</button>
     <div class="nav-row">
       <button type="button" class="text-btn" data-action="back">Geri</button>
       <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
@@ -627,7 +634,6 @@ function settingsHTML() {
       <button type="button" class="text-btn" data-action="back">Geri</button>
       <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
     </div>
-    ${confirmHTML()}
   </section>`;
 }
 
@@ -790,10 +796,6 @@ function profileHTML() {
         <input type="checkbox" id="adult" ${state.draftAdult ? "checked" : ""}>
         <span>18 yaşından büyük olduğumu belirtiyorum. Bu bir kimlik doğrulaması değildir.</span>
       </label>
-      <label class="check">
-        <input type="checkbox" id="consent" ${state.draftConsent ? "checked" : ""}>
-        <span>Profil bilgilerimin oyun sırasında rakibime adım adım açılmasını kabul ediyorum.</span>
-      </label>
       <p id="form-notice" class="notice" role="status">${esc(state.notice)}</p>
       <button type="submit" class="btn">Kaydet</button>
     </form>
@@ -875,7 +877,11 @@ function gameHTML() {
       </div>
       ${traitColumnHTML()}
     </div>
-    <div class="dock">${bottomKeyboardHTML(colors, keysOn)}</div>
+    <div class="dock">
+      ${state.shake && state.notice ? `<p class="guess-toast" role="status">${esc(state.notice)}</p>` : ""}
+      ${keysOn && !state.players[state.turn]?.ai ? `<button type="button" class="pass-pill" data-action="pass-guess">Pas geç</button>` : ""}
+      ${bottomKeyboardHTML(colors, keysOn)}
+    </div>
     ${state.emojiOpen ? emojiPanel() : ""}
     ${state.helpOpen ? helpPanel() : ""}
     ${state.traitTip ? traitSheetHTML() : ""}
@@ -1002,8 +1008,8 @@ function revealHTML() {
       <div class="puff" aria-hidden="true"></div>
       <div class="confetti" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="--i:${i}"></i>`).join("")}</div>
       ${state.aiBoxNote ? `<p class="lead">${esc(state.aiBoxNote)}</p>` : ""}
-      <p class="trait-pop">${esc(unlock?.box || "")}. kutu: ${esc(unlock?.label || "")} — ${esc(unlock?.value || "")}</p>
-      <p class="fine">Dokununca geçer.</p>
+      <p class="trait-pop">${esc(revealPhrase(unlock))}</p>
+      <button type="button" class="btn" data-action="reveal-next">Devam</button>
     </div>
   </section>`;
 }
@@ -1035,23 +1041,52 @@ function roundHeadline() {
   return `${winner.label} buldu`;
 }
 
+const REVEAL_LABEL = {
+  cinsiyet: ["Cinsiyetin", "Cinsiyeti"],
+  yas: ["Yaşın", "Yaşı"],
+  sehir: ["Şehrin", "Şehri"],
+  medeni: ["Medeni durumun", "Medeni durumu"],
+  arayis: ["Aradığın", "Aradığı"],
+  boy: ["Boyun", "Boyu"],
+  kilo: ["Kilon", "Kilosu"],
+  meslek: ["Mesleğin", "Mesleği"],
+  cocuk: ["Çocuk durumun", "Çocuk durumu"],
+  burc: ["Burcun", "Burcu"],
+  renk: ["Favori rengin", "Favori rengi"],
+  yemek: ["Yemeğin", "Yemeği"],
+  hobi: ["Hobin", "Hobisi"],
+  kitap: ["Kitabın", "Kitabı"],
+  muzik: ["Müziğin", "Müziği"],
+  film: ["Filmin", "Filmi"],
+  cumle: ["Kendini anlatışın", "Kendini anlatışı"],
+};
+
+function revealLabel(id, mine) {
+  const pair = REVEAL_LABEL[id];
+  if (!pair) return traitLabel(id);
+  return mine ? pair[0] : pair[1];
+}
+
+function revealPhrase(unlock) {
+  if (!unlock?.traitId) return "";
+  const target = state.players[1 - unlock.solver];
+  const mine = target === state.players[0];
+  return `${revealLabel(unlock.traitId, mine)}: “${unlock.value || ""}”`;
+}
+
 function boxSentence() {
   const winner = state.players.find((player) => player.solved);
   const unlock = state.justUnlocked;
   if (!winner) return "Yeni kelime geliyor.";
   if (!unlock) return "Açılacak kutu kalmamıştı.";
   const target = state.players.find((player) => player !== winner);
-  const opener = winner.ai ? "Yapay zekâ" : (winner === state.players[0] ? "Sen" : winner.label);
-  const verb = opener === "Sen" ? "açtın" : "açtı";
-  let whose = `${target?.label || "rakibin"} adlı kişinin`;
-  let boxWord = "kutusunu";
-  if (target === state.players[0]) {
-    whose = "senin";
-    boxWord = "kutunu";
-  } else if (target?.ai) {
-    whose = "yapay zekânın";
+  const mine = target === state.players[0];
+  const phrase = revealPhrase(unlock);
+  if (winner === state.players[0]) {
+    return mine ? `Bir kutunu açtın. ${phrase}` : `Bir kutusunu açtın. ${phrase}`;
   }
-  return `${opener} ${whose} ${unlock.box}. ${boxWord} ${verb}: ${unlock.label}, ${unlock.value}`;
+  const who = winner.ai ? "Yapay zekâ" : winner.label;
+  return mine ? `${who} bir kutunu açtı. ${phrase}` : `${who} bir kutusunu açtı. ${phrase}`;
 }
 
 function meaningLine(word) {
@@ -1065,10 +1100,10 @@ function roundHTML() {
     <h1>${esc(roundHeadline())}</h1>
     <p class="round-word">${esc(state.secret)}</p>
     ${meaningLine(state.secret)}
-    ${state.scoreLine ? `<p class="score-pop-line" style="color:${esc(state.scoreColor)}">${esc(state.scoreLine)}</p>` : ""}
+    ${scoreLinesHTML()}
     ${scoreStackHTML()}
     <p class="lead">${esc(boxSentence())}</p>
-    <button type="button" class="btn" data-action="continue-yes" data-testid="continue">Devam (${state.continueLeft ?? 12})</button>
+    <button type="button" class="btn" data-action="continue-yes" data-testid="continue">Devam</button>
     <button type="button" class="text-btn" data-action="continue-no">Oyunu bitir</button>
     ${quitBox()}
   </section>`;
@@ -1095,28 +1130,56 @@ function resultHeadline() {
   return state.mode === "ai" ? "Yapay zekâ kazandı" : `${state.players[1]?.label || "Oyuncu 2"} kazandı!`;
 }
 
-function scoreGifts(playerIndex) {
+function boxProgress(playerIndex) {
   const target = state.players[1 - playerIndex];
-  const opened = new Set(target?.opened || []);
-  return Array.from({ length: boxTotal(target) }, (_, n) => `<i class="hbox ${opened.has(n) ? "on" : ""}">${giftSVG(opened.has(n))}</i>`).join("");
+  const total = Math.max(0, boxTotal(target));
+  const open = openedCount(target);
+  const pct = total ? Math.round((open / total) * 100) : 0;
+  return `<div class="box-progress">
+    <p>Açılan kutu: ${open} / ${total}</p>
+    <span class="box-bar" role="img" aria-label="${open} / ${total}"><i style="width:${pct}%"></i></span>
+  </div>`;
+}
+
+function scoreLinesHTML() {
+  const parts = state.scoreParts;
+  if (!parts) return "";
+  const sum = parts.word + parts.early + parts.streakBonus;
+  return `<ul class="score-lines" data-testid="score-lines">
+    <li>+${parts.word} kelime</li>
+    <li>+${parts.early} önce buldun</li>
+    <li>+${parts.streakBonus} seri</li>
+    <li class="total">Toplam: ${sum}</li>
+  </ul>`;
 }
 
 function scoreStackHTML() {
   const left = state.players[0];
   const right = state.players[1];
   if (!left || !right) return "";
-  const mine = openedCount(right);
-  const theirs = openedCount(left);
   return `<div class="score-stack" data-testid="score">
     <div class="score-person">
-      <p><span class="score-name"${colorAttr(left)}>${esc(left.label)}</span><span class="hboxes">${scoreGifts(0)}</span><strong>${mine}</strong></p>
+      <p class="score-name"${colorAttr(left)}>${esc(left.label)}</p>
+      ${boxProgress(0)}
       <div class="pills">${traitPills(left)}</div>
     </div>
     <div class="score-person">
-      <p><span class="score-name"${colorAttr(right)}>${esc(right.label)}</span><span class="hboxes">${scoreGifts(1)}</span><strong>${theirs}</strong></p>
+      <p class="score-name"${colorAttr(right)}>${esc(right.label)}</p>
+      ${boxProgress(1)}
       <div class="pills">${traitPills(right)}</div>
     </div>
   </div>`;
+}
+
+function solveHTML() {
+  return `<section class="screen" data-testid="solve">
+    <h1>${esc(roundHeadline())}</h1>
+    <p class="round-word solve-word">${esc(state.secret)}</p>
+    ${meaningLine(state.secret)}
+    ${scoreLinesHTML()}
+    ${scoreStackHTML()}
+    <button type="button" class="btn" data-action="solve-next">Devam</button>
+  </section>`;
 }
 
 function traitPills(player) {
@@ -1127,7 +1190,8 @@ function traitPills(player) {
   return opened.map((index) => {
     const id = order[index];
     if (!id) return "";
-    return `<span class="pill">${esc(traitLabel(id))}: ${esc(values[id] || "")}</span>`;
+    const mine = player === state.players[0];
+    return `<span class="pill">${esc(revealLabel(id, mine))}: ${esc(values[id] || "")}</span>`;
   }).join("");
 }
 
@@ -1294,7 +1358,6 @@ function traitSheetHTML() {
     <p>${esc(aboutWhom(player.label))}</p>
     <ul class="plain">${items || "<li>Kapalı</li>"}</ul>
     ${tools}
-    ${confirmHTML()}
     <button type="button" class="btn" data-action="close-pop">Kapat</button>
   </div>`;
 }
@@ -1352,11 +1415,17 @@ function boardHTML() {
   const length = state.length || 5;
   const rows = state.guesses.map((guess, index) => {
     const fresh = index === state.guesses.length - 1 ? " fresh" : "";
-    if (guess.timeout) {
-      return `<div class="g-row${fresh}">${whoMarker(guess.by ?? 0)}<span class="g-tiles g-timeout" style="--cols:${length}">Süre bitti</span></div>`;
+    if (guess.timeout || guess.pass) {
+      const label = guess.pass ? "Pas" : "Süre bitti";
+      return `<div class="g-row${fresh}">${whoMarker(guess.by ?? 0)}<span class="g-tiles g-timeout" style="--cols:${length}">${label}</span></div>`;
     }
-    const letters = chars(guess.word);
-    return `<div class="g-row${fresh}">${whoMarker(guess.by ?? 0)}<span class="g-tiles" style="--cols:${length}">${letters.map((letter, i) => tile(letter, guess.marks[i])).join("")}</span></div>`;
+    const letters = chars(guess.word || "");
+    const flipping = state.guessFlip && index === state.guesses.length - 1;
+    const tiles = letters.map((letter, i) => {
+      const html = tile(letter, guess.marks[i]);
+      return flipping ? html.replace('class="tile', 'class="tile flip') : html;
+    }).join("");
+    return `<div class="g-row${fresh}">${whoMarker(guess.by ?? 0)}<span class="g-tiles" style="--cols:${length}">${tiles}</span></div>`;
   });
   const remaining = Math.max(0, state.budget - state.guesses.length);
   const solved = state.players.some((player) => player.solved);
@@ -1523,6 +1592,7 @@ function startRound() {
   state.secret = pickSystemWord(state.length);
   state.scoreLine = "";
   state.scoreColor = "";
+  state.scoreParts = null;
   state.guesses = [];
   state.budget = CONFIG.guessesPerWord;
   state.roundUnlocks = [];
@@ -1557,39 +1627,22 @@ function startRound() {
   openGuessScreen();
 }
 
-function beginSecretReveal() {
+function showSolve() {
   clearTimeout(secretFlipTimer);
   clearTimeout(secretExitTimer);
+  clearContinueTimer();
+  clearTimer();
   state.secretReveal = 0;
-  state.screen = "game";
   state.inputEnabled = false;
-  render();
+  state.screen = "solve";
   awardWordScore();
-  dustForFinder(state.players.find((player) => player.solved)?.color);
-  const letters = chars(state.secret);
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const step = reduce ? 0 : Math.max(70, Math.min(120, Math.floor(900 / Math.max(1, letters.length))));
-  const flip = () => {
-    if (state.screen !== "game") return;
-    state.secretReveal = Math.min(letters.length, state.secretReveal + 1);
-    render();
-    if (state.secretReveal < letters.length) secretFlipTimer = setTimeout(flip, step);
-  };
-  if (reduce) {
-    state.secretReveal = letters.length;
-    render();
-  } else secretFlipTimer = setTimeout(flip, step);
-  secretExitTimer = setTimeout(() => {
-    if (state.screen !== "game") return;
-    state.secretReveal = letters.length;
-    finishSecretReveal();
-  }, 4000);
+  render();
+  const winner = state.players.find((player) => player.solved);
+  if (winner && !winner.ai) dustForSolve();
 }
 
-function finishSecretReveal() {
-  clearTimeout(secretFlipTimer);
-  clearTimeout(secretExitTimer);
-  state.secretReveal = 0;
+function onSolveNext() {
+  clearDust();
   const winner = state.players.findIndex((player) => player.solved);
   if (winner >= 0) {
     const closed = closedBoxIndexes(state.players[1 - winner]);
@@ -1600,7 +1653,7 @@ function finishSecretReveal() {
     if (state.players[winner].ai) {
       const pick = closed[Math.floor(Math.random() * closed.length)];
       const unlock = openBox(state, winner, pick);
-      state.aiBoxNote = `Yapay zekâ ${pick + 1} numaralı kutuyu seçti.`;
+      state.aiBoxNote = "";
       openReveal(unlock);
       return;
     }
@@ -1619,7 +1672,7 @@ function afterGuess() {
   if (roundOver(state)) {
     if (state.players.some((player) => player.solved)) {
       playChime();
-      beginSecretReveal();
+      showSolve();
       return;
     }
     showRound();
@@ -1650,17 +1703,11 @@ function openReveal(unlock) {
   state.reveal = unlock;
   state.screen = "reveal";
   clearTimeout(revealTimer);
-  const token = state.revealToken + 1;
-  state.revealToken = token;
+  state.revealToken += 1;
   buzz();
   playBox();
   render();
   dustForBox(state.players.find((player) => player.solved)?.color);
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  revealTimer = setTimeout(() => {
-    if (state.revealToken !== token || state.screen !== "reveal") return;
-    showRound();
-  }, reduce ? 600 : 2800);
 }
 
 function onChooseLength(n) {
@@ -1698,6 +1745,18 @@ function onSubmit() {
     render();
     return;
   }
+  if (result.solved) {
+    clearTimer();
+    state.guessFlip = true;
+    render();
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    clearTimeout(guessFlipTimer);
+    guessFlipTimer = setTimeout(() => {
+      state.guessFlip = false;
+      afterGuess();
+    }, reduce ? 0 : 420);
+    return;
+  }
   afterGuess();
 }
 
@@ -1705,6 +1764,13 @@ function onTimeout() {
   clearTimer();
   if (state.screen !== "game" || !state.inputEnabled) return;
   commitTimeout(state);
+  afterGuess();
+}
+
+function onPassGuess() {
+  if (state.confirmQuit || !state.inputEnabled || state.screen !== "game" || state.thinking) return;
+  if (state.players[state.turn]?.ai) return;
+  if (!commitPass(state).ok) return;
   afterGuess();
 }
 
@@ -1727,6 +1793,7 @@ async function startAi() {
     if (!el || state.token !== my) return;
     const left = Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000));
     el.textContent = `${left}`;
+    el.classList.toggle("low", left <= 10);
   }, 200);
   await sleep(50);
   if (state.token !== my) {
@@ -1765,28 +1832,14 @@ function clearContinueTimer() {
   state.continueTimer = null;
 }
 
-function tickContinue() {
-  if (state.screen !== "round") return;
-  const left = Math.max(0, Math.ceil((state.continueDeadline - Date.now()) / 1000));
-  state.continueLeft = left;
-  const button = document.querySelector("[data-testid='continue']");
-  if (button) button.textContent = `Devam (${left})`;
-  if (left <= 0) {
-    onContinue(true);
-    return;
-  }
-  state.continueTimer = setTimeout(tickContinue, 250);
-}
-
 function showRound() {
   clearContinueTimer();
   state.askPlayer = state.turn;
   state.continueAnswers = [null, null];
-  state.continueDeadline = Date.now() + 12000;
-  state.continueLeft = 12;
+  state.continueDeadline = 0;
+  state.continueLeft = 0;
   state.screen = "round";
   render();
-  tickContinue();
 }
 
 function onContinue(yes) {
@@ -1917,7 +1970,6 @@ function openDraft(profile) {
   state.draftOn = TRAITS.map((trait) => trait.id);
   state.draftValues = { ...(safe?.values || {}) };
   state.draftAdult = Boolean(safe?.adult);
-  state.draftConsent = Boolean(safe?.consent);
   state.draftNick = safe?.nick || state.draftNick || "";
   state.draftColor = loadColorId(state.draftNick) || "mavi";
   const meslek = String(state.draftValues.meslek || "");
@@ -1965,7 +2017,6 @@ function scrapeProfile() {
     values,
     meslekNote: other ? other.value.trim() : String(state.draftMeslekOther || "").trim(),
     adult: Boolean(document.getElementById("adult")?.checked),
-    consent: Boolean(document.getElementById("consent")?.checked),
   };
 }
 
@@ -2250,14 +2301,47 @@ function onContact(event) {
   render();
 }
 
+const SHARE_TEXT = "Profil bilgilerimin oyun sırasında rakibime adım adım açılmasını kabul ediyorum.";
+
+function askShareConsent(pending) {
+  state.pendingHuman = pending;
+  state.confirm = { kind: "share", title: "Rakibe açılsın mı?", body: SHARE_TEXT };
+  render();
+}
+
+function beginHumanGame(pending) {
+  if (!pending) return;
+  if (pending.type === "random") {
+    state.pendingMode = "random";
+    state.mode = "random";
+    state.screen = "length";
+  } else if (pending.type === "invite") {
+    state.pendingMode = "invite";
+    state.notice = "";
+    state.screen = "invite";
+  } else if (pending.type === "join") {
+    state.pendingMode = "invite";
+    state.screen = "soon";
+  }
+  render();
+}
+
 function onConfirmYes() {
   const kind = state.confirm?.kind;
+  const pending = state.pendingHuman;
   state.confirm = null;
+  state.pendingHuman = null;
+  if (kind === "share") {
+    saveShareConsent();
+    beginHumanGame(pending);
+    return;
+  }
   if (kind === "delete") {
     localStorage.removeItem("oyunAdi.profile.v1");
     localStorage.removeItem("oyunAdi.account.v1");
     localStorage.removeItem("oyunAdi.games.v1");
     localStorage.removeItem("oyunAdi.blocks.v1");
+    localStorage.removeItem("lafola.shareConsent.v1");
     goHome();
     return;
   }
@@ -2282,6 +2366,7 @@ app.addEventListener("click", (event) => {
   const action = el.dataset.action;
   if (state.confirmQuit && action !== "quit-yes" && action !== "quit-no") return;
   if (action === "key") onKeyAction(el.dataset.key);
+  else if (action === "pass-guess") onPassGuess();
   else if (action === "clear-row") clearRow();
   else if (action === "emoji") onEmoji(el.dataset.emoji);
   else if (action === "mode") onMode(el.dataset.mode);
@@ -2316,8 +2401,7 @@ app.addEventListener("click", (event) => {
     state.tutorialStep = 0;
     state.screen = "tutorial";
     render();
-  } else if (action === "tutorial-skip") finishTutorial();
-  else if (action === "tutorial-next") {
+  } else if (action === "tutorial-next") {
     if (state.tutorialStep >= TUTORIAL.length - 1) finishTutorial();
     else {
       state.tutorialStep += 1;
@@ -2399,8 +2483,12 @@ app.addEventListener("click", (event) => {
     render();
   } else if (action === "pick-mode") {
     const mode = el.dataset.mode;
-    state.pendingMode = mode;
     state.notice = "";
+    if ((mode === "random" || mode === "invite") && !loadShareConsent()) {
+      askShareConsent({ type: mode === "invite" ? "invite" : "random" });
+      return;
+    }
+    state.pendingMode = mode;
     if (mode === "invite") {
       state.screen = "invite";
       render();
@@ -2415,6 +2503,10 @@ app.addEventListener("click", (event) => {
     } else onMode(mode);
   } else if (action === "open-saved") {
     const game = loadGames().find((item) => item.id === el.dataset.id);
+    if (game?.mode === "invite" && !loadShareConsent()) {
+      askShareConsent({ type: "join" });
+      return;
+    }
     if (game && (game.mode === "ai" || game.mode === "human")) onMode(game.mode);
     else {
       state.pendingMode = game?.mode || "random";
@@ -2452,10 +2544,12 @@ app.addEventListener("click", (event) => {
     state.confirm = { kind: "remove", title: "Silinsin mi?", body: "Kişi listeden kalkar." };
     render();
   } else if (action === "confirm-no") {
+    state.pendingHuman = null;
     state.confirm = null;
     render();
   } else if (action === "confirm-yes") onConfirmYes();
-  else if (action === "skip-reveal") {
+  else if (action === "solve-next") onSolveNext();
+  else if (action === "reveal-next" || action === "skip-reveal") {
     state.revealToken += 1;
     clearTimeout(revealTimer);
     clearDust();
@@ -2509,12 +2603,12 @@ document.addEventListener("selectionchange", () => rememberField(document.active
 
 async function boot() {
   try {
-    const response = await fetch("./data/words.json?v=20");
+    const response = await fetch("./data/words.json?v=21");
     if (!response.ok) throw new Error(String(response.status));
     ingestWords(await response.json());
     if (!dictionaryReady()) throw new Error("empty");
     try {
-      const meanings = await fetch("./data/meanings.json?v=20");
+      const meanings = await fetch("./data/meanings.json?v=21");
       if (meanings.ok) ingestMeanings(await meanings.json());
     } catch {
       ingestMeanings({});

@@ -1,4 +1,4 @@
-import { sameMarks, scoreWord } from "./logic.js?v=20";
+import { sameMarks, scoreWord } from "./logic.js?v=21";
 
 function markKey(marks) {
   let key = "";
@@ -28,62 +28,6 @@ function pickFrom(list, rng) {
   return list[Math.floor(rng() * list.length)];
 }
 
-function strongGuess({ list, common, opener, guesses }) {
-  const tried = new Set(guesses.map((guess) => guess.word));
-  if (guesses.length === 0 && opener && !tried.has(opener)) return opener;
-  const remaining = list.filter((word) => consistentWord(word, guesses));
-  const fresh = remaining.filter((word) => !tried.has(word));
-  if (fresh.length === 0) return (common || list).find((word) => !tried.has(word)) || opener;
-  if (fresh.length <= 2) return fresh[0];
-
-  const pool = [];
-  const seen = new Set();
-  const push = (word) => {
-    if (!word || tried.has(word) || seen.has(word)) return;
-    seen.add(word);
-    pool.push(word);
-  };
-  for (const word of fresh.slice(0, 30)) push(word);
-  for (const word of (common || []).slice(0, 60)) push(word);
-
-  const sample = sampleEven(remaining, 700);
-  const freshSet = new Set(fresh);
-  let best = null;
-  let bestMax = Infinity;
-  let bestInside = false;
-  for (const guess of pool) {
-    const buckets = new Map();
-    for (const answer of sample) {
-      const key = markKey(scoreWord(guess, answer));
-      buckets.set(key, (buckets.get(key) || 0) + 1);
-    }
-    let max = 0;
-    for (const count of buckets.values()) if (count > max) max = count;
-    const inside = freshSet.has(guess);
-    if (max < bestMax || (max === bestMax && inside && !bestInside)) {
-      best = guess;
-      bestMax = max;
-      bestInside = inside;
-    }
-  }
-  return best || fresh[0];
-}
-
-function clueSets(guesses) {
-  const greens = {};
-  const grays = new Set();
-  for (const guess of guesses) {
-    if (!guess.word) continue;
-    for (let i = 0; i < guess.word.length; i += 1) {
-      const letter = guess.word[i];
-      if (guess.marks[i] === "dogru") greens[i] = letter;
-      else grays.add(letter);
-    }
-  }
-  for (const letter of Object.values(greens)) grays.delete(letter);
-  return { greens, grays };
-}
-
 export const AI_LEVELS = [
   {
     id: "lafazan",
@@ -110,103 +54,120 @@ export function aiLevelById(id) {
 }
 
 const LEVEL_PLAY = {
-  lafazan: {
-    focus: [0, 0.05, 0.15, 0.35, 0.62, 0.82, 0.92, 0.97, 1, 1],
-    green: 0.3,
-    avoidEarly: 4,
-    waste: [0.78, 0.58, 0.38, 0.2, 0.1, 0.06, 0.04, 0.03, 0.02, 0.02],
-    sloppy: 0.5,
-  },
-  ebesi: {
-    focus: [0, 0.06, 0.18, 0.66, 0.86, 0.94, 0.98, 1, 1, 1],
-    green: 0.78,
-    avoidEarly: 3,
-    waste: [0.72, 0.42, 0.18, 0.08, 0.05, 0.04, 0.03, 0.02, 0.02, 0.01],
-    sloppy: 0.2,
-  },
-  cambaz: {
-    focus: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    green: 1,
-    avoidEarly: 0,
-    waste: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    strong: 0.82,
-    sloppy: 0.015,
-  },
+  // minLetters: do not name an everyday answer until this many letters are known.
+  // lateFrom: guess index (0-based) after which a still-open list may be tried,
+  // and only once two letters are already known.
+  // solveChance: even when allowed, the AI only sometimes commits to an answer.
+  // fromTurn: the AI's own turn number (1-based) from which it may commit to an answer.
+  lafazan: { fromTurn: 4, minLetters: 4, solveChance: 0.15, probe: "random" },
+  ebesi: { fromTurn: 4, minLetters: 4, solveChance: 0.22, probe: "random" },
+  cambaz: { fromTurn: 4, minLetters: 3, solveChance: 0.35, probe: "split" },
 };
 
-function knownWords(common, list, tried) {
-  const base = common && common.length ? common : list;
-  return base.filter((word) => !tried.has(word));
+function revealedLetters(guesses) {
+  const present = new Set();
+  for (const guess of guesses) {
+    if (!guess.word || !guess.marks) continue;
+    for (let i = 0; i < guess.word.length; i += 1) {
+      if (guess.marks[i] === "dogru" || guess.marks[i] === "yanlis") present.add(guess.word[i]);
+    }
+  }
+  return present.size;
 }
 
-function withGreens(words, greens) {
-  const entries = Object.entries(greens);
-  if (!entries.length) return words;
-  return words.filter((word) => entries.every(([index, letter]) => word[index] === letter));
+function splitScore(guess, sample) {
+  const buckets = new Map();
+  for (const answer of sample) {
+    const key = markKey(scoreWord(guess, answer));
+    buckets.set(key, (buckets.get(key) || 0) + 1);
+  }
+  let max = 0;
+  for (const count of buckets.values()) if (count > max) max = count;
+  return max || sample.length;
 }
 
-function noisyGuess({ list, common, guesses, rng }, play) {
-  const tried = new Set(guesses.map((guess) => guess.word).filter(Boolean));
-  const prior = guesses.filter((guess) => guess.word).length;
-  if (play.sloppy && guesses.aiSloppy == null) guesses.aiSloppy = rng() < play.sloppy;
-  const sloppy = Boolean(guesses.aiSloppy);
-  const known = knownWords(common, list, tried);
-  const { greens } = clueSets(guesses);
-  const consistent = known.filter((word) => consistentWord(word, guesses));
-  const consistentSet = new Set(consistent);
-  const greensOk = withGreens(known, greens);
-  const waste = sloppy ? 0.9 : (play.waste?.[Math.min(prior, play.waste.length - 1)] ?? 0);
-  if (rng() < waste) {
-    const loose = known.filter((word) => !consistentSet.has(word));
-    if (loose.length) return pickFrom(loose, rng);
+function probeWords({ list, common, guesses, tried }) {
+  const everyday = new Set(common || []);
+  const found = [];
+  const step = Math.max(1, Math.floor(list.length / 70));
+  for (let i = 0; i < list.length && found.length < 36; i += step) {
+    const word = list[i];
+    if (!word || tried.has(word) || everyday.has(word)) continue;
+    if (!consistentWord(word, guesses)) continue;
+    found.push(word);
   }
-  const focus = play.focus[Math.min(prior, play.focus.length - 1)] ?? 1;
-  let pool = known;
-  if (rng() < focus && consistent.length) pool = consistent;
-  else if (rng() < play.green && greensOk.length) pool = greensOk;
-  if (play.avoidEarly && prior < play.avoidEarly && consistent.length && consistent.length <= 80) {
-    const loose = (greensOk.length ? greensOk : known).filter((word) => !consistentSet.has(word));
-    if (loose.length) pool = loose;
+  if (found.length) return found;
+  for (const word of list) {
+    if (!word || tried.has(word) || everyday.has(word)) continue;
+    if (!consistentWord(word, guesses)) continue;
+    found.push(word);
+    if (found.length >= 24) break;
   }
-  const choice = pickFrom(pool, rng);
-  if (choice && !tried.has(choice)) return choice;
-  return known.find((word) => !tried.has(word)) || list.find((word) => !tried.has(word)) || "";
+  return found;
+}
+
+function infoProbe({ list, common, guesses, tried, candidates }) {
+  const options = probeWords({ list, common, guesses, tried });
+  if (!options.length) return "";
+  const sample = sampleEven(candidates.length ? candidates : options, 60);
+  let best = options[0];
+  let bestMax = Infinity;
+  for (const guess of options.slice(0, 10)) {
+    const max = splitScore(guess, sample);
+    if (max < bestMax) {
+      best = guess;
+      bestMax = max;
+    }
+  }
+  return best;
+}
+
+function cleverProbe({ list, common, guesses, tried, candidates }) {
+  const pool = [];
+  const seen = new Set();
+  const push = (word) => {
+    if (!word || tried.has(word) || seen.has(word)) return;
+    if (!consistentWord(word, guesses)) return;
+    seen.add(word);
+    pool.push(word);
+  };
+  for (const word of probeWords({ list, common, guesses, tried })) push(word);
+  if (!pool.length) return "";
+  const sample = sampleEven(candidates, 80);
+  let best = pool[0];
+  let bestMax = Infinity;
+  for (const guess of pool) {
+    const max = splitScore(guess, sample);
+    if (max < bestMax) {
+      best = guess;
+      bestMax = max;
+    }
+  }
+  return best;
 }
 
 export function chooseAiGuess({ list, common, opener, guesses, rng = Math.random, skill = 0.5, level }) {
-  const play = LEVEL_PLAY[level];
-  if (play?.strong && rng() < play.strong) return strongGuess({ list, common, opener, guesses });
-  if (play) return noisyGuess({ list, common, guesses, rng }, play);
   const numeric = Math.min(1, Math.max(0, Number(skill) || 0));
-  if (numeric >= 0.95) return strongGuess({ list, common, opener, guesses });
-
+  const play = LEVEL_PLAY[level] || (numeric >= 0.95 ? LEVEL_PLAY.cambaz : LEVEL_PLAY.ebesi);
   const tried = new Set(guesses.map((guess) => guess.word).filter(Boolean));
-  const known = (common && common.length ? common : list).filter((word) => !tried.has(word));
-  const { greens, grays } = clueSets(guesses);
-  const greenOnly = known.filter((word) => Object.entries(greens).every(([index, letter]) => word[index] === letter));
-  const consistent = known.filter((word) => consistentWord(word, guesses));
+  const answers = (common && common.length ? common : list).filter((word) => !tried.has(word) && consistentWord(word, guesses));
   const prior = guesses.filter((guess) => guess.word).length;
-  let choice = "";
-  const careful = prior >= 1 && rng() < numeric;
-
-  if (careful && consistent.length) {
-    const pool = consistent.slice(0, Math.max(1, Math.ceil(consistent.length * 0.45)));
-    choice = pickFrom(pool, rng);
-  } else if (Object.keys(greens).length && rng() < 0.6 && greenOnly.length) {
-    choice = pickFrom(greenOnly.slice(0, 40), rng);
-  } else if (known.length) {
-    choice = pickFrom(known.slice(0, Math.min(known.length, 80)), rng);
+  const revealed = revealedLetters(guesses);
+  const turnNo = Math.floor(prior / 2) + 1;
+  const maySolve = turnNo >= play.fromTurn && revealed >= play.minLetters && answers.length > 0;
+  if (maySolve && rng() < play.solveChance) {
+    return pickFrom(answers, rng);
   }
-
-  if (!careful && rng() < 0.45 * (1 - numeric) && grays.size && known.length) {
-    const reused = known.filter((word) => [...word].some((letter) => grays.has(letter)));
-    if (reused.length) choice = pickFrom(reused.slice(0, 30), rng);
+  if (play.probe === "clever" && revealed >= 2) {
+    const clever = cleverProbe({ list, common, guesses, tried, candidates: answers });
+    if (clever && !answers.includes(clever)) return clever;
   }
-
-  if (!choice || tried.has(choice)) {
-    choice = known.find((word) => !tried.has(word)) || list.find((word) => !tried.has(word)) || opener;
-  }
-  return choice;
+  const options = probeWords({ list, common, guesses, tried });
+  if (play.probe === "random" && options.length) return pickFrom(options, rng);
+  const probe = infoProbe({ list, common, guesses, tried, candidates: answers });
+  if (probe) return probe;
+  const filler = list.find((word) => word && !tried.has(word) && !(common || []).includes(word));
+  return filler || list.find((word) => !tried.has(word)) || opener || "";
 }
 
 export function pickAiSecret(lengthPools, avoid, rng = Math.random) {

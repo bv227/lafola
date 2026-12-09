@@ -1,4 +1,4 @@
-import { migrateProfile } from "./logic.js?v=20";
+import { migrateProfile } from "./logic.js?v=21";
 
 const KEYS = {
   profile: "oyunAdi.profile.v1",
@@ -10,6 +10,7 @@ const KEYS = {
   games: "oyunAdi.games.v1",
   blocks: "oyunAdi.blocks.v1",
   aiLevel: "lafola.aiLevel.v1",
+  shareConsent: "lafola.shareConsent.v1",
 };
 
 function read(key) {
@@ -40,6 +41,20 @@ export function loadProfile() {
 
 export function saveProfile(profile) {
   return write(KEYS.profile, profile);
+}
+
+export function loadShareConsent() {
+  if (read(KEYS.shareConsent) === true) return true;
+  const saved = read(KEYS.profile);
+  if (saved?.consent === true) {
+    write(KEYS.shareConsent, true);
+    return true;
+  }
+  return false;
+}
+
+export function saveShareConsent() {
+  return write(KEYS.shareConsent, true);
 }
 
 export function loadDaily() {

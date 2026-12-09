@@ -1,6 +1,6 @@
-import { CONFIG, guessBudget } from "./config.js?v=20";
-import { canonicalLooking, canonicalMeslek, TRAITS, traitLabel } from "./traits.js?v=20";
-import { chars, LETTERS, onlyTurkish, trLower, trUpper } from "./turkish.js?v=20";
+import { CONFIG, guessBudget } from "./config.js?v=21";
+import { canonicalLooking, canonicalMeslek, TRAITS, traitLabel } from "./traits.js?v=21";
+import { chars, LETTERS, onlyTurkish, trLower, trUpper } from "./turkish.js?v=21";
 
 export const MARK = {
   DOGRU: "dogru",
@@ -141,7 +141,7 @@ export function commitGuess(state, raw, isValidWord, { review = true } = {}) {
   const word = trUpper(String(raw || "").trim());
   const expected = state.length;
   if (chars(word).length !== expected) {
-    state.notice = `Kelime ${expected} harf olmalı.`;
+    state.notice = "Harf eksik";
     state.shake = true;
     return { ok: false, reason: "length" };
   }
@@ -151,12 +151,12 @@ export function commitGuess(state, raw, isValidWord, { review = true } = {}) {
     return { ok: false, reason: "letters" };
   }
   if (!isValidWord(word)) {
-    state.notice = "Bu kelime listede yok. Başka bir kelime dene.";
+    state.notice = "Uygun kelime değil";
     state.shake = true;
     return { ok: false, reason: "dict" };
   }
   if ((state.guesses || []).some((guess) => guess.word === word)) {
-    state.notice = "Bunu zaten denedin.";
+    state.notice = "Bunu zaten denedin";
     state.shake = true;
     return { ok: false, reason: "repeat" };
   }
@@ -174,6 +174,21 @@ export function commitGuess(state, raw, isValidWord, { review = true } = {}) {
     state.review = true;
   }
   return { ok: true, solved, unlock: null };
+}
+
+export function commitPass(state) {
+  if (!state.inputEnabled || state.review) return { ok: false, reason: "kapali" };
+  if (state.players?.[state.turn]?.ai) return { ok: false, reason: "ai" };
+  state.guesses.push({ pass: true, by: state.turn });
+  state.typed = "";
+  state.shake = false;
+  state.inbox[state.turn] = null;
+  state.sentFlash = "";
+  if (state.guesses.length >= state.budget) state.notice = "Pas geçtin. Haklar da bitti.";
+  else state.notice = `Pas geçtin. ${sıraPhrase(state.players[1 - state.turn].label)}`;
+  state.inputEnabled = false;
+  state.review = true;
+  return { ok: true };
 }
 
 export function commitTimeout(state) {
@@ -225,7 +240,6 @@ export function migrateProfile(data) {
       order: Array.isArray(data.order) ? data.order.filter((id) => typeof id === "string") : [],
       values,
       adult: Boolean(data.adult),
-      consent: Boolean(data.consent),
       synthetic: Boolean(data.synthetic),
     };
   } catch {
@@ -234,7 +248,7 @@ export function migrateProfile(data) {
 }
 
 export function profileComplete(profile) {
-  if (!profile?.adult || !profile?.consent || !profile.values || typeof profile.values !== "object") return false;
+  if (!profile?.adult || !profile.values || typeof profile.values !== "object") return false;
   return TRAITS.filter((trait) => trait.required).every((trait) => {
     const raw = profile.values[trait.id];
     const value = trait.id === "arayis" ? canonicalLooking(raw) : String(raw ?? "").trim();
@@ -275,9 +289,8 @@ export function normalizeProfile(draft) {
     order.push(trait.id);
   }
   if (!draft?.adult) return { error: "Devam etmek için 18+ onayını işaretle." };
-  if (!draft?.consent) return { error: "Devam etmek için profil bilgilerinin açılmasını kabul et." };
   if (order.length < CONFIG.minTraits) return { error: "Cinsiyet, yaş, şehir, medeni durum ve ne aradığın gerekli." };
-  return { profile: { order, values, adult: true, consent: true } };
+  return { profile: { order, values, adult: true } };
 }
 
 export function pickGameTraits(profile) {
@@ -289,7 +302,6 @@ export function pickGameTraits(profile) {
     order,
     values,
     adult: Boolean(profile?.adult),
-    consent: Boolean(profile?.consent),
     synthetic: Boolean(profile?.synthetic),
     nick: profile?.nick || "",
   };

@@ -13,6 +13,13 @@ export function clearDust() {
   canvas = null;
 }
 
+export function dustForSolve() {
+  if (reduced()) return;
+  const word = document.querySelector(".solve-word");
+  const top = word ? Math.max(0, word.getBoundingClientRect().top - 28) : 48;
+  launchFirework(8, top, Math.max(200, window.innerWidth - 16), 300, 2200);
+}
+
 export function dustForFinder() {
   if (reduced()) return;
   const row = document.querySelector(".secret-row");
