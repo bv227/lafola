@@ -1,3 +1,5 @@
+import { TRAITS } from "./traits.js";
+
 export const CONFIG = {
   guessesPerWord: 10,
   // 0 = ignores clues, 1 = strong solver. Default is intentionally weak.
@@ -6,9 +8,9 @@ export const CONFIG = {
   aiThinkMaxMs: 4000,
   turnSeconds: 60,
   dailyFreeGames: 3,
-  boxCount: 5,
-  minTraits: 5,
-  maxTraits: 5,
+  boxCount: TRAITS.length,
+  minTraits: TRAITS.length,
+  maxTraits: TRAITS.length,
   minAge: 18,
   maxAge: 99,
   maxTraitLength: 40,

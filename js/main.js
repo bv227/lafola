@@ -1,5 +1,5 @@
-import { chooseAiGuess } from "./ai.js";
-import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js";
+import { chooseAiGuess } from "./ai.js?v=15";
+import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=15";
 import {
   closedBoxIndexes,
   checkNick,
@@ -13,7 +13,7 @@ import {
   pickGameTraits,
   openedCount,
   roundOver,
-} from "./logic.js?v=14";
+} from "./logic.js?v=15";
 import {
   loadAccount,
   loadBlocks,
@@ -29,10 +29,10 @@ import {
   saveTutorialSeen,
 } from "./storage.js";
 import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js";
-import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=14";
-import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=14";
+import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=15";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=15";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js";
-import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=14";
+import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=15";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
 
@@ -54,7 +54,7 @@ const TUTORIAL = [
   },
   {
     title: "3. Kutu seç",
-    body: "Kelimeyi bulan, rakibin kapalı bir kutusunu seçer. 5 kutu açılınca oyun biter. İstersen daha erken de bırakabilirsin.",
+    body: "Kelimeyi bulan, rakibin kapalı bir kutusunu seçer. Her özellik bir kutudur. Bütün kutular açılınca oyun biter. İstersen Oyunu bitir ile daha erken bırakabilirsin.",
   },
 ];
 
@@ -360,7 +360,7 @@ function rulesHTML() {
   return `<section class="screen" data-testid="rules">
     <h1>Kurallar</h1>
     ${HOME_LEAD.map((line) => `<p>${esc(line)}</p>`).join("")}
-    <p>Kelimeyi bulan, rakibin kapalı bir kutusunu seçer. 5 kutu açılınca oyun biter.</p>
+    <p>Kelimeyi bulan, rakibin kapalı bir kutusunu seçer. Her özellik bir kutudur. Bir oyuncunun bütün kutuları açılınca oyun biter. Oyunu bitir dersen oyun daha erken biter.</p>
     ${colorHelpHTML()}
     <button type="button" class="text-btn" data-action="home">Geri</button>
   </section>`;
@@ -523,7 +523,7 @@ function profileHTML() {
     ${state.profileReturn === "round" ? stageHTML(["Eşleşme"]) : ""}
     <p class="eyebrow">${guest ? "Oyuncu 2" : esc(state.draftNick || "Rumuz")}</p>
     <h1>${guest ? "Oyuncu 2 özellikleri" : "Özelliklerini yaz"}</h1>
-    <p>Rumuzun: <strong>${esc(state.draftNick || "")}</strong>. Hepsini doldur. Her oyunda bunlardan 5 tanesi kutular olur.</p>
+    <p>Rumuzun: <strong>${esc(state.draftNick || "")}</strong>. Hepsini doldur. Her özellik oyunda bir kutu olur.</p>
     <form id="profile-form">
       ${rows}
       <label class="check">
@@ -590,11 +590,14 @@ function gameHTML() {
     </header>
     <p id="timer-sr" class="sr" aria-live="polite"></p>
     <p id="notice" class="sr" role="status">${esc(state.notice)}</p>
-    <div class="play-body">
+    <div class="play-body ${state.length >= 8 ? "thin-side" : ""}">
       <div class="play-main" style="--cols:${state.length || 5}; --rows:${boardRows}">
-        ${secretRowHTML()}
-        <div class="guess-list" data-testid="guesses">${boardHTML()}</div>
+        <div class="board-fit">
+          ${secretRowHTML()}
+          <div class="guess-list" data-testid="guesses">${boardHTML()}</div>
+        </div>
       </div>
+      ${traitColumnHTML()}
     </div>
     <div class="dock">${bottomKeyboardHTML(colors, keysOn)}</div>
     ${state.emojiOpen ? emojiPanel() : ""}
@@ -608,16 +611,53 @@ function playerChip(index) {
   const player = state.players[index];
   if (!player) return "";
   const active = state.turn === index;
-  const gifts = Array.from({ length: CONFIG.boxCount }, (_, n) => {
-    const open = (player.opened || []).includes(n);
-    return `<i class="hbox ${open ? "on" : ""}" aria-hidden="true">${giftSVG(open)}</i>`;
-  }).join("");
   return `<div class="nick-row ${active ? "active" : "idle"}">
     <span class="nick-wrap">
       <button type="button" class="nick" data-action="open-traits" data-who="${index}">${esc(player.label)}</button>
     </span>
-    <span class="hboxes">${gifts}</span>
   </div>`;
+}
+
+const SHORT_TRAIT = {
+  cinsiyet: ["Cinsiyet", "Cins"],
+  yas: ["Yaş", "Yaş"],
+  medeni: ["Medeni", "Med"],
+  boy: ["Boy", "Boy"],
+  kilo: ["Kilo", "Kilo"],
+  sehir: ["Şehir", "Şeh"],
+  meslek: ["Meslek", "Mes"],
+  cocuk: ["Çocuk", "Çoc"],
+  burc: ["Burç", "Burç"],
+  renk: ["Renk", "Renk"],
+  yemek: ["Yemek", "Yem"],
+  hobi: ["Hobi", "Hobi"],
+  kitap: ["Kitap", "Kit"],
+  muzik: ["Müzik", "Müz"],
+  film: ["Film", "Film"],
+};
+
+function shortTrait(id, length) {
+  const pair = SHORT_TRAIT[id];
+  if (!pair) return traitLabel(id);
+  return length >= 8 ? pair[1] : pair[0];
+}
+
+function traitColumnHTML() {
+  const groups = state.players.map((player, index) => {
+    if (!player?.profile?.order?.length) return "";
+    const opened = new Set(player.opened || []);
+    const rows = player.profile.order.map((id, n) => {
+      const open = opened.has(n);
+      const value = String(player.profile.values?.[id] || "");
+      const label = open ? value : shortTrait(id, state.length);
+      const title = open ? `${traitLabel(id)}: ${value}` : traitLabel(id);
+      return `<button type="button" class="trait-box${open ? " open" : ""}" data-action="open-traits" data-who="${index}" title="${esc(title)}">
+        <i class="mark" aria-hidden="true">${open ? "✓" : ""}</i><span>${esc(label)}</span>
+      </button>`;
+    }).join("");
+    return `<div class="trait-group"><h3>${esc(player.label)}</h3><div class="trait-list">${rows}</div></div>`;
+  }).join("");
+  return `<aside class="trait-col" data-testid="trait-col" aria-label="Kutular">${groups}</aside>`;
 }
 
 function emojiBubblesHTML() {
@@ -776,7 +816,7 @@ function resultHeadline() {
 function scoreGifts(playerIndex) {
   const target = state.players[1 - playerIndex];
   const opened = new Set(target?.opened || []);
-  return Array.from({ length: CONFIG.boxCount }, (_, n) => `<i class="hbox ${opened.has(n) ? "on" : ""}">${giftSVG(opened.has(n))}</i>`).join("");
+  return Array.from({ length: boxTotal(target) }, (_, n) => `<i class="hbox ${opened.has(n) ? "on" : ""}">${giftSVG(opened.has(n))}</i>`).join("");
 }
 
 function scoreStackHTML() {
@@ -877,18 +917,25 @@ function openedList(player) {
   return `<ul class="plain">${ids.map((id, index) => `<li><strong>${esc(traitLabel(id))}:</strong> ${esc(player.profile.values[id])}</li>`).join("")}</ul>`;
 }
 
+function boxTotal(player) {
+  return player?.profile?.order?.length || CONFIG.boxCount;
+}
+
 function progressLine(viewer) {
-  if (state.mode === "ai") {
-    return `Açılan kutular: Sen ${openedCount(state.players[1])}/5 · Rakip ${openedCount(state.players[0])}/5`;
-  }
-  const me = state.players[viewer];
-  const them = state.players[1 - viewer];
-  if (!me || !them) return "Açılan kutular: Sen 0/5 · Rakip 0/5";
-  return `Açılan kutular: Sen ${openedCount(them)}/5 · Rakip ${openedCount(me)}/5`;
+  const mine = state.players[0];
+  const theirs = state.players[1];
+  const you = state.mode === "ai" ? theirs : state.players[1 - viewer];
+  const rival = state.mode === "ai" ? mine : state.players[viewer];
+  const youOpen = you ? openedCount(you) : 0;
+  const rivalOpen = rival ? openedCount(rival) : 0;
+  return `Açılan kutular: Sen ${youOpen}/${you ? boxTotal(you) : CONFIG.boxCount} · Rakip ${rivalOpen}/${rival ? boxTotal(rival) : CONFIG.boxCount}`;
 }
 
 function allBoxesOpened() {
-  return state.players.some((player) => openedCount(player) >= CONFIG.boxCount);
+  return state.players.some((player) => {
+    const total = boxTotal(player);
+    return total > 0 && openedCount(player) >= total;
+  });
 }
 
 function anyBoxOpened() {
@@ -940,7 +987,7 @@ function helpPanel() {
     <p><span class="tile dogru mini">A</span> Harf doğru, yeri de doğru.</p>
     <p><span class="tile yanlis mini">B</span> Harf kelimede var ama yeri yanlış.</p>
     <p><span class="tile yok mini">C</span> Bu harf kelimede yok.</p>
-    <p>İsme dokununca açılan özellikler görünür. Mavi isim sırası olandır.</p>
+    <p>İsme dokununca açılan özellikler görünür. Kelimeyi bulan rakibin bir kutusunu açar. Bütün kutular açılınca veya Oyunu bitir denince oyun biter.</p>
     <button type="button" class="btn" data-action="close-pop">Kapat</button>
   </div>`;
 }
@@ -1247,7 +1294,7 @@ function beginSecretReveal() {
     if (state.screen !== "game") return;
     state.secretReveal = letters.length;
     finishSecretReveal();
-  }, 2000);
+  }, 4000);
 }
 
 function finishSecretReveal() {
