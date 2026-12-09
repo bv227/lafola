@@ -1731,6 +1731,14 @@ html.in-game .tile.yok { background: #d9dde3; border-color: #d9dde3; color: #1f2
 .home-top { display: flex; align-items: center; gap: 10px; }
 .home-top h1 { margin: 0; }
 
+.slogan {
+  margin: 2px 0 14px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-style: italic;
+  color: #6b4536;
+}
+
 .len-btn.on { box-shadow: inset 0 0 0 3px #2f5d8c; }
 
 .kb-bottom .key {

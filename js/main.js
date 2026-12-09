@@ -1,5 +1,5 @@
-import { chooseAiGuess } from "./ai.js?v=16";
-import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=16";
+import { chooseAiGuess } from "./ai.js?v=17";
+import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=17";
 import {
   closedBoxIndexes,
   checkNick,
@@ -13,7 +13,7 @@ import {
   pickGameTraits,
   openedCount,
   roundOver,
-} from "./logic.js?v=16";
+} from "./logic.js?v=17";
 import {
   loadAccount,
   loadBlocks,
@@ -27,12 +27,12 @@ import {
   saveProfile,
   saveSettings,
   saveTutorialSeen,
-} from "./storage.js?v=16";
-import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js?v=16";
-import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=16";
-import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=16";
-import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=16";
-import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=16";
+} from "./storage.js?v=17";
+import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js?v=17";
+import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=17";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=17";
+import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=17";
+import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=17";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
 
@@ -263,6 +263,7 @@ function homeHTML() {
       <button type="button" class="icon-btn" data-action="menu" aria-label="Menü">☰</button>
       <h1>${esc(CONFIG.appName)}</h1>
     </div>
+    <p class="slogan">Laf ola beri gele</p>
     <p>Bir kelime saklanır. İkiniz de onu ararsınız. Hesap olmadan yapay zekâyla deneyebilirsin.</p>
     <button type="button" class="mode" data-action="open-new" data-testid="new-game">
       <span class="mode-title">Yeni Oyun</span>
@@ -2187,12 +2188,12 @@ document.addEventListener("keydown", (event) => {
 
 async function boot() {
   try {
-    const response = await fetch("./data/words.json");
+    const response = await fetch("./data/words.json?v=17");
     if (!response.ok) throw new Error(String(response.status));
     ingestWords(await response.json());
     if (!dictionaryReady()) throw new Error("empty");
     try {
-      const meanings = await fetch("./data/meanings.json");
+      const meanings = await fetch("./data/meanings.json?v=17");
       if (meanings.ok) ingestMeanings(await meanings.json());
     } catch {
       ingestMeanings({});
