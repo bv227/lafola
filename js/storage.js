@@ -4,6 +4,9 @@ const KEYS = {
   tutorial: "oyunAdi.tutorial.v1",
   keyboard: "oyunAdi.keyboard.v1",
   account: "oyunAdi.account.v1",
+  settings: "oyunAdi.settings.v1",
+  games: "oyunAdi.games.v1",
+  blocks: "oyunAdi.blocks.v1",
 };
 
 function read(key) {
@@ -51,11 +54,52 @@ export function saveTutorialSeen() {
 }
 
 export function loadKeyboardMode() {
-  return read(KEYS.keyboard) === "bottom" ? "bottom" : "side";
+  return "bottom";
 }
 
-export function saveKeyboardMode(mode) {
-  write(KEYS.keyboard, mode === "bottom" ? "bottom" : "side");
+export function saveKeyboardMode() {}
+
+export function defaultSettings() {
+  return { sound: true, layout: "q", chatRandom: true, chatInvite: true };
+}
+
+export function loadSettings() {
+  const data = read(KEYS.settings) || {};
+  const base = defaultSettings();
+  return {
+    sound: data.sound !== false,
+    layout: data.layout === "f" ? "f" : "q",
+    chatRandom: data.chatRandom !== false,
+    chatInvite: data.chatInvite !== false,
+    ...base,
+    ...data,
+    layout: data.layout === "f" ? "f" : "q",
+    sound: data.sound === undefined ? true : Boolean(data.sound),
+  };
+}
+
+export function saveSettings(settings) {
+  const next = { ...defaultSettings(), ...settings };
+  next.layout = next.layout === "f" ? "f" : "q";
+  return write(KEYS.settings, next);
+}
+
+export function loadGames() {
+  const data = read(KEYS.games);
+  return Array.isArray(data) ? data : [];
+}
+
+export function saveGames(games) {
+  return write(KEYS.games, games);
+}
+
+export function loadBlocks() {
+  const data = read(KEYS.blocks);
+  return Array.isArray(data) ? data : [];
+}
+
+export function saveBlocks(blocks) {
+  return write(KEYS.blocks, blocks);
 }
 
 export function loadAccount() {

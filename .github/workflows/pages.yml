@@ -29,6 +29,11 @@ jobs:
             rm "$f"
           done
           ls -la fonts
+      - name: Rebuild words.json from gzip+base64 parts
+        run: |
+          cat data/enc/words.json.gz.b64.part* | base64 -d | gunzip > data/words.json
+          rm -rf data/enc
+          ls -la data
       - uses: actions/configure-pages@v5
         with:
           enablement: true
