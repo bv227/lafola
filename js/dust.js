@@ -25,11 +25,7 @@ export function dustForFinder() {
   const row = document.querySelector(".secret-row");
   if (!row) return;
   const rect = row.getBoundingClientRect();
-  const skyBottom = Math.max(0, rect.top - 4);
-  const skyTop = Math.max(0, skyBottom - 220);
-  const height = skyBottom - skyTop;
-  if (height < 24) return;
-  launchFirework(rect.left - 36, skyTop, rect.width + 72, height, 1900);
+  launchSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 2600);
 }
 
 export function dustForBox() {
@@ -129,6 +125,100 @@ function launchFirework(left, top, width, height, duration, options = {}) {
       ctx.fill();
       spark.px = x;
       spark.py = y;
+    }
+    ctx.globalAlpha = 1;
+    if (alive && t < duration / 1000 && canvas === node) frame = requestAnimationFrame(draw);
+    else if (canvas === node) {
+      node.remove();
+      canvas = null;
+      frame = 0;
+    }
+  };
+  frame = requestAnimationFrame(draw);
+}
+
+const SPARK = ["#FFFBEA", "#FFEFA8", "#FFD95C", "#FFC933"];
+
+function launchSparks(cx, cy, duration) {
+  clearDust();
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const node = document.createElement("canvas");
+  node.className = "dust";
+  node.setAttribute("aria-hidden", "true");
+  node.width = Math.ceil(width * dpr);
+  node.height = Math.ceil(height * dpr);
+  node.style.width = `${width}px`;
+  node.style.height = `${height}px`;
+  node.style.left = "0px";
+  node.style.top = "0px";
+  document.body.appendChild(node);
+  canvas = node;
+  const ctx = node.getContext("2d");
+  ctx.scale(dpr, dpr);
+  const sparks = [];
+  const bursts = [
+    { delay: 0, count: 34 },
+    { delay: 0.45, count: 26 },
+    { delay: 0.9, count: 22 },
+  ];
+  for (const burst of bursts) {
+    for (let i = 0; i < burst.count; i += 1) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 120 + Math.random() * 230;
+      sparks.push({
+        x: cx + (Math.random() - 0.5) * 60,
+        y: cy + (Math.random() - 0.5) * 16,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 40,
+        g: 260,
+        life: 0.7 + Math.random() * 0.6,
+        delay: burst.delay + Math.random() * 0.08,
+        size: 1.1 + Math.random() * 1.2,
+        color: SPARK[i % SPARK.length],
+        twinkle: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+  const started = performance.now();
+  const draw = (now) => {
+    const t = (now - started) / 1000;
+    ctx.clearRect(0, 0, width, height);
+    let alive = false;
+    ctx.lineCap = "round";
+    for (const spark of sparks) {
+      const age = t - spark.delay;
+      if (age < 0) { alive = true; continue; }
+      if (age > spark.life) continue;
+      alive = true;
+      const pos = (a) => ({
+        x: spark.x + spark.vx * a,
+        y: spark.y + spark.vy * a + 0.5 * spark.g * a * a,
+      });
+      const head = pos(age);
+      const tail = pos(Math.max(0, age - 0.07));
+      const fade = 1 - age / spark.life;
+      const flicker = 0.65 + 0.35 * Math.sin(age * 38 + spark.twinkle);
+      // thin bright trail
+      ctx.strokeStyle = spark.color;
+      ctx.globalAlpha = Math.max(0, fade * 0.9);
+      ctx.lineWidth = spark.size * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(tail.x, tail.y);
+      ctx.lineTo(head.x, head.y);
+      ctx.stroke();
+      // glowing head
+      ctx.globalAlpha = Math.max(0, fade * flicker * 0.35);
+      ctx.fillStyle = "#FFD95C";
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, spark.size * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = Math.max(0, fade * flicker);
+      ctx.fillStyle = "#FFFDF2";
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, spark.size, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
     if (alive && t < duration / 1000 && canvas === node) frame = requestAnimationFrame(draw);

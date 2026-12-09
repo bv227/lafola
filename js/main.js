@@ -1,5 +1,5 @@
-import { AI_LEVELS, aiLevelById, chooseAiGuess } from "./ai.js?v=25";
-import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=25";
+import { AI_LEVELS, aiLevelById, chooseAiGuess } from "./ai.js?v=26";
+import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=26";
 import {
   closedBoxIndexes,
   checkNick,
@@ -16,7 +16,7 @@ import {
   profileComplete,
   openedCount,
   roundOver,
-} from "./logic.js?v=25";
+} from "./logic.js?v=26";
 import {
   loadAccount,
   loadAiLevel,
@@ -34,14 +34,14 @@ import {
   saveSettings,
   saveShareConsent,
   saveTutorialSeen,
-} from "./storage.js?v=25";
-import { aiProfile, canonicalLooking, fieldLabel, LOOKING, MESLEK_OPTIONS, traitById, traitLabel, TRAITS } from "./traits.js?v=25";
-import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=25";
-import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=25";
-import { recordLoss, recordWin, scoreOf } from "./scores.js?v=25";
-import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=25";
-import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=25";
-import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=25";
+} from "./storage.js?v=26";
+import { aiProfile, canonicalLooking, fieldLabel, LOOKING, MESLEK_OPTIONS, traitById, traitLabel, TRAITS } from "./traits.js?v=26";
+import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=26";
+import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=26";
+import { recordLoss, recordWin, scoreOf } from "./scores.js?v=26";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=26";
+import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=26";
+import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=26";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
 
@@ -2676,12 +2676,12 @@ document.addEventListener("selectionchange", () => rememberField(document.active
 
 async function boot() {
   try {
-    const response = await fetch("./data/words.json?v=25");
+    const response = await fetch("./data/words.json?v=26");
     if (!response.ok) throw new Error(String(response.status));
     ingestWords(await response.json());
     if (!dictionaryReady()) throw new Error("empty");
     try {
-      const meanings = await fetch("./data/meanings.json?v=25");
+      const meanings = await fetch("./data/meanings.json?v=26");
       if (meanings.ok) ingestMeanings(await meanings.json());
     } catch {
       ingestMeanings({});
