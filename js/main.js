@@ -1,5 +1,5 @@
-import { chooseAiGuess } from "./ai.js?v=18";
-import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=18";
+import { chooseAiGuess } from "./ai.js?v=19";
+import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=19";
 import {
   closedBoxIndexes,
   checkNick,
@@ -13,7 +13,7 @@ import {
   pickGameTraits,
   openedCount,
   roundOver,
-} from "./logic.js?v=18";
+} from "./logic.js?v=19";
 import {
   loadAccount,
   loadBlocks,
@@ -27,12 +27,14 @@ import {
   saveProfile,
   saveSettings,
   saveTutorialSeen,
-} from "./storage.js?v=18";
-import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js?v=18";
-import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=18";
-import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=18";
-import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=18";
-import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=18";
+} from "./storage.js?v=19";
+import { aiProfile, traitById, traitLabel, TRAITS } from "./traits.js?v=19";
+import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=19";
+import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=19";
+import { recordLoss, recordWin, scoreOf } from "./scores.js?v=19";
+import { playBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=19";
+import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=19";
+import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=19";
 
 const ALPHA = [..."ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"];
 
@@ -100,6 +102,9 @@ const state = {
   draftValues: {},
   draftAdult: false,
   draftNick: "",
+  draftColor: "mavi",
+  scoreLine: "",
+  scoreColor: "",
   slots: [],
   cursor: -1,
   mockCode: "",
@@ -123,6 +128,51 @@ const state = {
   confirm: null,
   secretReveal: 0,
 };
+
+function colorAttr(player) {
+  const hex = player?.color || "";
+  if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) return "";
+  return ` style="color:${hex}"`;
+}
+
+function scoreNick(player) {
+  if (!player || player.ai) return "";
+  return player.profile?.nick || player.label || "";
+}
+
+function assignPlayerColors() {
+  const mine = state.players?.[0];
+  if (!mine) return;
+  const chosen = colorById(loadColorId(mine.profile?.nick || mine.label)) || colorById("mavi");
+  mine.color = chosen.hex;
+  const other = state.players[1];
+  if (other) other.color = opponentOf(chosen.hex).hex;
+}
+
+function showScorePop(text, color) {
+  document.querySelector(".score-pop")?.remove();
+  const el = document.createElement("p");
+  el.className = "score-pop";
+  el.textContent = text;
+  if (/^#[0-9A-Fa-f]{6}$/.test(color || "")) el.style.color = color;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2000);
+}
+
+function awardWordScore() {
+  const winner = state.players.find((player) => player.solved);
+  if (!winner) {
+    state.scoreLine = "";
+    state.scoreColor = "";
+    return;
+  }
+  const loser = state.players.find((player) => player !== winner);
+  const scored = recordWin(scoreNick(winner), state.length);
+  recordLoss(scoreNick(loser));
+  state.scoreLine = scored?.text || "";
+  state.scoreColor = winner.color || "";
+  if (scored) showScorePop(scored.text, winner.color || "#3B82F6");
+}
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -175,6 +225,7 @@ function armTimer() {
 }
 
 function render() {
+  assignPlayerColors();
   const boardTop = document.querySelector(".board-scroll")?.scrollTop || 0;
   const keepWindow = state.screen === "profile" ? window.scrollY : 0;
   document.documentElement.classList.toggle("in-game", state.screen === "game");
@@ -256,15 +307,21 @@ function tutorialHTML() {
   </section>`;
 }
 
+function homeScoreLine() {
+  const nick = loadProfile()?.nick || "";
+  const row = scoreOf(nick);
+  return `Toplam puanın: ${row.points} · Seri: ${row.streak}`;
+}
+
 function homeHTML() {
   const waiting = loadGames().some((game) => game.yourTurn && game.status === "open");
   return `<section class="screen" data-testid="home">
     <div class="home-top">
       <button type="button" class="icon-btn" data-action="menu" aria-label="Menü">☰</button>
-      <div class="home-title">
-        <h1>${esc(CONFIG.appName)}</h1>
-        <p class="slogan">Laf ola beri gele</p>
-      </div>
+    </div>
+    <div class="home-brand">
+      <img class="home-logo" src="assets/logo/lafola-logo.svg" alt="Laf Ola - beri gele">
+      <p class="home-score" data-testid="home-score">${esc(homeScoreLine())}</p>
     </div>
     <p>Bir kelime saklanır. İkiniz de onu ararsınız. Hesap olmadan yapay zekâyla deneyebilirsin.</p>
     <button type="button" class="mode" data-action="open-new" data-testid="new-game">
@@ -500,6 +557,12 @@ function codeHTML() {
   </section>`;
 }
 
+function colorSwatches() {
+  const current = state.draftColor || "mavi";
+  const buttons = PLAYER_COLORS.map((item) => `<button type="button" class="swatch ${item.id === current ? "on" : ""}" data-action="pick-color" data-color="${item.id}" style="background:${item.hex}" aria-label="${esc(item.name)}" aria-pressed="${item.id === current}"></button>`).join("");
+  return `<div class="swatches"><p>Rengin</p><div class="swatch-row">${buttons}</div></div>`;
+}
+
 function nickHTML() {
   const guest = state.profileSlot === 1;
   return `<section class="screen" data-testid="nick">
@@ -507,8 +570,13 @@ function nickHTML() {
     <h1>Rumuzunu seç</h1>
     <p>3 ile 15 harf veya rakam. Boşluk yok. Bu ad oyunda görünür.</p>
     <form id="nick-form">
-      <label for="nick">Rumuz</label>
-      <input id="nick" type="text" maxlength="15" autocomplete="off" value="${esc(state.draftNick || "")}">
+      <div class="nick-pick">
+        <div class="nick-field">
+          <label for="nick">Rumuz</label>
+          <input id="nick" type="text" maxlength="15" autocomplete="off" value="${esc(state.draftNick || "")}">
+        </div>
+        ${guest ? "" : colorSwatches()}
+      </div>
       <p id="form-notice" class="notice" role="status">${esc(state.notice)}</p>
       <button type="submit" class="btn">Devam</button>
     </form>
@@ -616,7 +684,7 @@ function playerChip(index) {
   const active = state.turn === index;
   return `<div class="nick-row ${active ? "active" : "idle"}">
     <span class="nick-wrap">
-      <button type="button" class="nick" data-action="open-traits" data-who="${index}">${esc(player.label)}</button>
+      <button type="button" class="nick" data-action="open-traits" data-who="${index}"${colorAttr(player)}>${esc(player.label)}</button>
     </span>
   </div>`;
 }
@@ -660,7 +728,7 @@ function traitColumnHTML() {
         <i class="mark" aria-hidden="true">${open ? "✓" : ""}</i>${body}
       </button>`;
     }).join("");
-    return `<div class="trait-group"><h3>${esc(player.label)}</h3><div class="trait-list">${rows}</div></div>`;
+    return `<div class="trait-group"><h3${colorAttr(player)}>${esc(player.label)}</h3><div class="trait-list">${rows}</div></div>`;
   }).join("");
   return `<aside class="trait-col" data-testid="trait-col" aria-label="Kutular">${groups}</aside>`;
 }
@@ -789,6 +857,7 @@ function roundHTML() {
     <h1>${esc(roundHeadline())}</h1>
     <p class="round-word">${esc(state.secret)}</p>
     ${meaningLine(state.secret)}
+    ${state.scoreLine ? `<p class="score-pop-line" style="color:${esc(state.scoreColor)}">${esc(state.scoreLine)}</p>` : ""}
     ${scoreStackHTML()}
     <p class="lead">${esc(boxSentence())}</p>
     <button type="button" class="btn" data-action="continue-yes" data-testid="continue">Devam (${state.continueLeft ?? 12})</button>
@@ -832,11 +901,11 @@ function scoreStackHTML() {
   const theirs = openedCount(left);
   return `<div class="score-stack" data-testid="score">
     <div class="score-person">
-      <p><span class="score-name">${esc(left.label)}</span><span class="hboxes">${scoreGifts(0)}</span><strong>${mine}</strong></p>
+      <p><span class="score-name"${colorAttr(left)}>${esc(left.label)}</span><span class="hboxes">${scoreGifts(0)}</span><strong>${mine}</strong></p>
       <div class="pills">${traitPills(left)}</div>
     </div>
     <div class="score-person">
-      <p><span class="score-name">${esc(right.label)}</span><span class="hboxes">${scoreGifts(1)}</span><strong>${theirs}</strong></p>
+      <p><span class="score-name"${colorAttr(right)}>${esc(right.label)}</span><span class="hboxes">${scoreGifts(1)}</span><strong>${theirs}</strong></p>
       <div class="pills">${traitPills(right)}</div>
     </div>
   </div>`;
@@ -1244,6 +1313,8 @@ function pickSystemWord(length) {
 function startRound() {
   if (!state.dealt) dealBoxes();
   state.secret = pickSystemWord(state.length);
+  state.scoreLine = "";
+  state.scoreColor = "";
   state.guesses = [];
   state.budget = CONFIG.guessesPerWord;
   state.roundUnlocks = [];
@@ -1285,7 +1356,8 @@ function beginSecretReveal() {
   state.screen = "game";
   state.inputEnabled = false;
   render();
-  dustForFinder(Boolean(state.players[0]?.solved));
+  awardWordScore();
+  dustForFinder(state.players.find((player) => player.solved)?.color);
   const letters = chars(state.secret);
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const step = reduce ? 0 : Math.max(70, Math.min(120, Math.floor(900 / Math.max(1, letters.length))));
@@ -1375,7 +1447,7 @@ function openReveal(unlock) {
   buzz();
   playBox();
   render();
-  dustForBox();
+  dustForBox(state.players.find((player) => player.solved)?.color);
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   revealTimer = setTimeout(() => {
     if (state.revealToken !== token || state.screen !== "reveal") return;
@@ -1610,6 +1682,7 @@ function goHome() {
   clearTimeout(secretFlipTimer);
   clearTimeout(secretExitTimer);
   clearDust();
+  document.querySelector(".score-pop")?.remove();
   clearTimer();
   state.screen = "home";
   state.menuOpen = false;
@@ -1636,6 +1709,7 @@ function openDraft(profile) {
   state.draftValues = { ...(profile?.values || {}) };
   state.draftAdult = Boolean(profile?.adult);
   state.draftNick = profile?.nick || state.draftNick || "";
+  state.draftColor = loadColorId(state.draftNick) || "mavi";
   state.notice = "";
 }
 
@@ -1831,6 +1905,7 @@ function onNickSubmit(event) {
     return;
   }
   state.draftNick = result.nick;
+  if (state.profileSlot !== 1) saveColorId(result.nick, state.draftColor || "mavi");
   state.notice = "";
   state.screen = "profile";
   render();
@@ -1998,6 +2073,11 @@ app.addEventListener("click", (event) => {
     state.notice = "";
     state.screen = "signup";
     render();
+  } else if (action === "pick-color") {
+    if (colorById(el.dataset.color)) {
+      state.draftColor = el.dataset.color;
+      render();
+    }
   } else if (action === "pick-slot") {
     const index = Number(el.dataset.i);
     state.cursor = state.cursor === index ? -1 : index;
@@ -2192,12 +2272,12 @@ document.addEventListener("keydown", (event) => {
 
 async function boot() {
   try {
-    const response = await fetch("./data/words.json?v=18");
+    const response = await fetch("./data/words.json?v=19");
     if (!response.ok) throw new Error(String(response.status));
     ingestWords(await response.json());
     if (!dictionaryReady()) throw new Error("empty");
     try {
-      const meanings = await fetch("./data/meanings.json?v=18");
+      const meanings = await fetch("./data/meanings.json?v=19");
       if (meanings.ok) ingestMeanings(await meanings.json());
     } catch {
       ingestMeanings({});
