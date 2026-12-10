@@ -40,6 +40,7 @@ import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "
 import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=30";
 import { recordLoss, recordWin, scoreOf } from "./scores.js?v=30";
 import { playBox, stopBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=38";
+import { aiReply, checkMessage } from "./chat.js?v=40";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=30";
 import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=30";
 
@@ -140,7 +141,17 @@ const state = {
   secretReveal: 0,
   mascotNote: "",
   aiLevel: "ebesi",
+  // Eşleşme akışı: 0 = henüz soru yok, 1 = ilk soru soruldu, 2 = ikinci soru soruldu, 3 = son soru soruldu.
+  matchStage: 0,
+  optionalOpen: false,
+  question: null,
+  outcome: null,
+  chat: null,
 };
+
+// 5 ve 10 zorunlu kutuda "Tanışmak ister misin?" sorulur.
+const MEET_FIRST_AT = 5;
+const CHAT_MUTE_SECONDS = 60;
 
 function colorAttr(player) {
   const hex = player?.color || "";
@@ -427,6 +438,8 @@ function screenBody() {
     case "solve": return solveHTML();
     case "round": return roundHTML();
     case "continue": return continueHTML();
+    case "question": return questionHTML();
+    case "chat": return chatHTML();
     case "stopped":
     case "ask":
     case "match":
@@ -1020,6 +1033,9 @@ function boxesHTML() {
   const order = rival?.profile?.order || [];
   const opened = new Set(rival?.opened || []);
   const boxHTML = (id, index) => {
+    if (!opened.has(index) && !boxAllowed(rival, index)) {
+      return `<div class="mini-box locked" aria-disabled="true"><span>${index + 1}</span><strong>Kilitli</strong></div>`;
+    }
     if (opened.has(index)) {
       return `<div class="mini-box open"><span>${index + 1}</span><strong>${esc(traitLabel(id))}</strong><em>${esc(rival.profile.values[id])}</em></div>`;
     }
@@ -1028,8 +1044,9 @@ function boxesHTML() {
   const entries = order.map((id, index) => ({ id, index }));
   const requiredBoxes = entries.filter((e) => traitById(e.id)?.required).map((e) => boxHTML(e.id, e.index)).join("");
   const optionalBoxes = entries.filter((e) => !traitById(e.id)?.required).map((e) => boxHTML(e.id, e.index)).join("");
+  const lockNote = optionalBoxes && !state.optionalOpen ? `<p class="fine box-lock-note">İsteğe bağlı kutular, zorunlu kutulardan sonra açılır.</p>` : "";
   const boxes = `<h2 class="box-group-title">Zorunlu</h2><div class="box-row" data-group="required">${requiredBoxes}</div>`
-    + (optionalBoxes ? `<h2 class="box-group-title">İsteğe bağlı</h2><div class="box-row" data-group="optional">${optionalBoxes}</div>` : "");
+    + (optionalBoxes ? `<h2 class="box-group-title">İsteğe bağlı</h2>${lockNote}<div class="box-row" data-group="optional">${optionalBoxes}</div>` : "");
   return `<section class="screen" data-testid="boxes">
     ${stageHTML(["Eşleşme", `Tur ${state.round}`])}
     <p class="progress">${esc(progressLine(winner))}</p>
@@ -1221,36 +1238,359 @@ function personCard(index) {
 // This prototype does not send SMS or check a phone number.
 function finaleHTML() {
   const ai = state.mode === "ai";
-  const answered = state.meet[0] !== null && state.meet[1] !== null;
-  const asking = !ai && anyBoxOpened() && state.finalePhase === "ask" && !answered;
+  const outcome = state.outcome;
   let extra = "";
-  if (ai) {
-    extra = `<p class="banner">Yapay zekâ gerçek bir kişi değil. Onunla tanışamazsın.</p>`;
-  } else if (!anyBoxOpened()) {
-    extra = `<p>Kutu açılmadığı için tanışma sorusu yok.</p>`;
-  } else if (asking) {
-    const player = state.players[state.askPlayer];
-    extra = `<div class="card ask-card" data-testid="ask">
-      <p class="eyebrow"><span class="nick-label ${player === state.players[0] ? "nick-self" : "nick-other"}">${esc(shownName(player))}</span></p>
-      <h2>Tanışmak ister misin?</h2>
-      <p>İkiniz de evet derse eşleşirsiniz. Cevabın, diğeri seçene kadar gizli kalır.</p>
-      <button type="button" class="btn" data-action="meet" data-yes="1">Evet</button>
-      <button type="button" class="btn peach" data-action="meet" data-yes="0">Şimdi değil</button>
+  if (outcome?.matched) {
+    extra = `<div class="card match-card" data-testid="matched">
+      <h2>İkiniz de evet dediniz. Eşleştiniz.</h2>
+      ${ai ? `<p class="ai-flag">Bu bir deneme. Yapay zekâ gerçek bir kişi değil.</p>` : ""}
+      <p class="fine">Sohbette isim, fotoğraf, telefon ve şehir gösterilmez.</p>
+      <button type="button" class="btn" data-action="open-chat" data-testid="open-chat">Sohbeti aç</button>
     </div>`;
-  } else if (answered) {
-    extra = state.meet[0] && state.meet[1]
-      ? `<p class="banner">İkiniz de evet dediniz. Eşleştiniz.</p><p class="legal">İsim, fotoğraf ve iletişim bilgisi paylaşılmaz. Bu denemede sohbet yok.</p>`
-      : `<p class="banner">Eşleşme olmadı. İkinizin de evet demesi gerekir.</p>`;
+  } else if (outcome?.asked) {
+    extra = `<p class="banner" data-testid="nomatch">Eşleşme olmadı. Oyun sona erdi.</p>`;
+  } else if (ai) {
+    extra = `<p class="banner">Yapay zekâ gerçek bir kişi değil.</p>`;
   }
+  const blockedNote = state.chat?.blocked ? `<p class="fine">${esc(shownName(state.players[1]))} engellendi.</p>` : "";
   return `<section class="screen" data-testid="finale">
     <h1>${esc(resultHeadline())}</h1>
     ${scoreLineHTML()}
     ${personCard(1)}
     ${extra}
+    ${blockedNote}
     ${personCard(0)}
     <button type="button" class="btn" data-action="replay">Tekrar oyna</button>
     <button type="button" class="btn peach" data-action="home">Ana sayfa</button>
   </section>`;
+}
+
+// ---------- Eşleşme soruları ----------
+
+function isRequiredBox(player, index) {
+  const id = player?.profile?.order?.[index];
+  return Boolean(id && traitById(id)?.required);
+}
+
+function requiredOpened(player) {
+  return (player?.opened || []).filter((index) => isRequiredBox(player, index)).length;
+}
+
+function requiredTotal(player) {
+  return (player?.profile?.order || []).filter((id) => traitById(id)?.required).length;
+}
+
+// Zorunlu kutular bitmeden isteğe bağlı kutular açılmaz.
+function boxAllowed(player, index) {
+  if (state.optionalOpen) return true;
+  return isRequiredBox(player, index);
+}
+
+function allowedClosed(player) {
+  return closedBoxIndexes(player).filter((index) => boxAllowed(player, index));
+}
+
+// Sayım, kutuları en çok açılmış tarafa göre yapılır (bütün kutular açılınca biten eski kuralla aynı).
+function mostRequiredOpened() {
+  return Math.max(0, ...state.players.map((player) => requiredOpened(player)));
+}
+
+function pendingQuestion() {
+  if (state.matchStage === 0 && mostRequiredOpened() >= MEET_FIRST_AT) return { kind: "meet", step: 1 };
+  if (state.matchStage <= 1 && state.players.some((player) => requiredTotal(player) > 0 && requiredOpened(player) >= requiredTotal(player))) {
+    return { kind: "meet", step: 2 };
+  }
+  if (state.matchStage === 2 && state.optionalOpen && allBoxesOpened()) return { kind: "meet", step: 3 };
+  return null;
+}
+
+function askQuestion(question) {
+  clearTimer();
+  state.inputEnabled = false;
+  if (question.kind === "meet") state.matchStage = Math.max(state.matchStage, question.step);
+  state.question = { ...question, answers: [null, null], aiPick: question.kind === "meet" ? "rastgele" : "evet" };
+  if (state.mode === "human") {
+    showPass({
+      player: 0,
+      next: "question",
+      title: state.players[0].label,
+      body: "Telefonu ona ver. Cevap gizli kalır.",
+      button: `${state.players[0].label} hazır`,
+    });
+    render();
+    return;
+  }
+  state.askPlayer = 0;
+  state.screen = "question";
+  render();
+}
+
+function afterReveal() {
+  const question = pendingQuestion();
+  if (question) {
+    askQuestion(question);
+    return;
+  }
+  showRound();
+}
+
+const QUESTION_TEXT = {
+  meet: {
+    title: "Tanışmak ister misin?",
+    body: "İkiniz de evet derseniz eşleşirsiniz. Cevabın, diğeri seçene kadar gizli kalır.",
+  },
+  continue: {
+    title: "Oyuna devam etmek istiyor musunuz?",
+    body: "Bu sefer eşleşme olmadı. İkiniz de evet derseniz oyun sürer. Kalan zorunlu kutular açılınca aynı soru yeniden gelir.",
+  },
+  warn: {
+    title: "Eşleşme olmadığı için oyun sona erecektir. Devam etmek istiyor musunuz?",
+    body: "İkiniz de evet derseniz isteğe bağlı kutular açılır. Sonra son bir kez “Tanışmak ister misin?” sorulur.",
+  },
+};
+
+function questionStage(question) {
+  if (question.kind !== "meet") return question.kind === "continue" ? "Devam" : "Son şans";
+  if (question.step === 1) return `${MEET_FIRST_AT} zorunlu kutu açıldı`;
+  if (question.step === 2) return "Zorunlu kutular açıldı";
+  return "Son soru";
+}
+
+function questionHTML() {
+  const question = state.question;
+  if (!question) return "";
+  const text = QUESTION_TEXT[question.kind];
+  const player = state.players[state.askPlayer];
+  const ai = state.mode === "ai";
+  const picks = [["rastgele", "Rastgele"], ["evet", "Evet"], ["hayir", "Hayır"]];
+  const aiCard = ai ? `<div class="card ai-test" data-testid="ai-pick">
+      <p class="ai-flag">Deneme: rakibin yapay zekâ, gerçek bir kişi değil.</p>
+      <p class="fine">Yapay zekâ bu soruya ne desin?</p>
+      <div class="chips">${picks.map(([id, label]) => `<button type="button" class="chip ${question.aiPick === id ? "on" : ""}" data-action="ai-pick" data-pick="${id}" aria-pressed="${question.aiPick === id}">${label}</button>`).join("")}</div>
+    </div>` : "";
+  return `<section class="screen" data-testid="question" data-kind="${question.kind}" data-step="${question.step}">
+    ${stageHTML(["Eşleşme", `Tur ${state.round}`, questionStage(question)])}
+    <p class="eyebrow"><span class="nick-label ${player === state.players[0] ? "nick-self" : "nick-other"}">${esc(shownName(player))}</span></p>
+    <div class="card ask-card">
+      <h2 class="ask-title">${esc(text.title)}</h2>
+      <p>${esc(text.body)}</p>
+      <p class="progress" data-testid="q-progress">${esc(questionProgress(state.askPlayer))}</p>
+      <button type="button" class="btn" data-action="answer" data-yes="1" data-testid="answer-yes">Evet</button>
+      <button type="button" class="btn peach" data-action="answer" data-yes="0" data-testid="answer-no">Hayır</button>
+    </div>
+    ${aiCard}
+  </section>`;
+}
+
+// Soru ekranında sayaç zorunlu kutuları gösterir (oyundaki 17'lik sayaç aynı kalır).
+function questionProgress(viewer) {
+  const you = state.mode === "ai" ? state.players[1] : state.players[1 - viewer];
+  const rival = state.mode === "ai" ? state.players[0] : state.players[viewer];
+  const req = (player) => `${requiredOpened(player)}/${requiredTotal(player)}`;
+  let line = `Açılan zorunlu kutular: Sen ${req(you)} · Rakip ${req(rival)}`;
+  if (state.optionalOpen) {
+    const opt = (player) => `${openedCount(player) - requiredOpened(player)}/${boxTotal(player) - requiredTotal(player)}`;
+    line += ` · İsteğe bağlı: Sen ${opt(you)} · Rakip ${opt(rival)}`;
+  }
+  return line;
+}
+
+function aiAnswer(question) {
+  if (question.aiPick === "evet") return true;
+  if (question.aiPick === "hayir") return false;
+  return Math.random() < (question.kind === "meet" ? 0.5 : 0.8);
+}
+
+function endWithOutcome(outcome) {
+  state.question = null;
+  state.outcome = outcome;
+  state.chat = null;
+  finishMatch();
+}
+
+function onAnswer(yes) {
+  const question = state.question;
+  if (!question || state.screen !== "question") return;
+  question.answers[state.askPlayer] = yes;
+  if (state.mode === "human" && state.askPlayer === 0) {
+    showPass({
+      player: 1,
+      next: "question",
+      title: state.players[1].label,
+      body: "Telefonu ona ver. Aynı soru ona da sorulacak.",
+      button: `${state.players[1].label} hazır`,
+    });
+    render();
+    return;
+  }
+  if (state.mode === "ai") question.answers[1] = aiAnswer(question);
+  resolveQuestion(question);
+}
+
+function resolveQuestion(question) {
+  const both = question.answers[0] === true && question.answers[1] === true;
+  if (question.kind === "meet") {
+    if (both) {
+      endWithOutcome({ asked: true, matched: true });
+      return;
+    }
+    if (question.step === 1) askQuestion({ kind: "continue", step: 1 });
+    else if (question.step === 2) askQuestion({ kind: "warn", step: 2 });
+    else endWithOutcome({ asked: true, matched: false });
+    return;
+  }
+  if (!both) {
+    endWithOutcome({ asked: true, matched: false });
+    return;
+  }
+  state.question = null;
+  if (question.kind === "warn") {
+    state.optionalOpen = true;
+    const next = pendingQuestion();
+    if (next) {
+      askQuestion(next);
+      return;
+    }
+  }
+  state.round += 1;
+  startRound();
+}
+
+function resetMatchFlow() {
+  state.matchStage = 0;
+  state.optionalOpen = false;
+  state.question = null;
+  state.outcome = null;
+  state.chat = null;
+}
+
+// ---------- Sohbet ----------
+
+function openChat() {
+  if (!state.outcome?.matched) return;
+  if (!state.chat) state.chat = { messages: [], warning: "", strikes: 0, mutedUntil: 0, draft: "", serial: 0, menu: false, blocked: false, reported: false };
+  state.chat.menu = false;
+  state.screen = "chat";
+  render();
+  scrollChat();
+}
+
+function scrollChat() {
+  const list = document.querySelector(".chat-list");
+  if (list) list.scrollTop = list.scrollHeight;
+}
+
+function chatMutedLeft() {
+  const left = Math.ceil(((state.chat?.mutedUntil || 0) - Date.now()) / 1000);
+  return Math.max(0, left);
+}
+
+let chatMuteTimer = null;
+function armChatMute() {
+  clearInterval(chatMuteTimer);
+  chatMuteTimer = setInterval(() => {
+    if (state.screen !== "chat" || !state.chat) {
+      clearInterval(chatMuteTimer);
+      return;
+    }
+    const left = chatMutedLeft();
+    const el = document.getElementById("chat-mute-left");
+    if (el) el.textContent = String(left);
+    if (left <= 0) {
+      clearInterval(chatMuteTimer);
+      state.chat.warning = "";
+      render();
+    }
+  }, 500);
+}
+
+function chatHTML() {
+  const chat = state.chat;
+  const rival = state.players[1];
+  const ai = Boolean(rival?.ai);
+  const muted = chatMutedLeft();
+  const messages = chat.messages.map((msg) => `<li class="chat-msg ${msg.mine ? "mine" : "theirs"}">
+      ${msg.mine ? "" : `<span class="chat-who">${ai ? "Yapay zekâ" : esc(shownName(rival))}</span>`}
+      <p>${esc(msg.text)}</p>
+    </li>`).join("");
+  const menu = chat.menu ? `<div class="chat-menu card" role="menu">
+      <button type="button" class="btn peach" data-action="chat-block">Engelle</button>
+      <button type="button" class="btn peach" data-action="chat-report">Şikâyet et</button>
+      <button type="button" class="btn ghost" data-action="chat-menu">Vazgeç</button>
+    </div>` : "";
+  const locked = muted > 0 || chat.blocked;
+  return `<section class="screen chat-screen" data-testid="chat">
+    <header class="chat-head">
+      <button type="button" class="icon-btn" data-action="chat-close" aria-label="Sohbeti kapat">×</button>
+      <div class="chat-title">
+        <h1 class="chat-nick">${esc(shownName(rival))}</h1>
+        ${ai ? `<p class="ai-flag">Yapay zekâ · gerçek kişi değil</p>` : ""}
+      </div>
+      <button type="button" class="icon-btn" data-action="chat-menu" aria-label="Seçenekler" aria-expanded="${chat.menu}">⋯</button>
+    </header>
+    ${menu}
+    <ul class="chat-list" data-testid="chat-list">
+      ${messages || `<li class="chat-empty fine">İlk mesajı sen yaz. Telefon, e-posta ve benzeri iletişim bilgileri gönderilemez.</li>`}
+    </ul>
+    ${chat.warning ? `<p class="chat-warn" role="alert" data-testid="chat-warn">${esc(chat.warning)}${muted > 0 ? ` <span id="chat-mute-left">${muted}</span> sn` : ""}</p>` : ""}
+    <form id="chat-form" class="chat-form" autocomplete="off">
+      <input id="chat-input" type="text" maxlength="300" placeholder="${locked ? "Sohbet şu an kapalı" : "Mesaj yaz"}" ${locked ? "disabled" : ""} value="${esc(chat.draft)}" aria-label="Mesaj" />
+      <button type="submit" class="btn chat-send" ${locked ? "disabled" : ""}>Gönder</button>
+    </form>
+  </section>`;
+}
+
+function onChatSend(event) {
+  event.preventDefault();
+  const chat = state.chat;
+  if (!chat || chat.blocked || chatMutedLeft() > 0) return;
+  const input = document.getElementById("chat-input");
+  const text = String(input?.value || "").trim();
+  const verdict = checkMessage(text);
+  if (verdict === "empty") return;
+  if (verdict === "abuse") {
+    chat.strikes += 1;
+    chat.draft = "";
+    if (chat.strikes >= 2) {
+      chat.mutedUntil = Date.now() + CHAT_MUTE_SECONDS * 1000;
+      chat.warning = "Kurallara uymayan mesajı tekrar yazdın. Sohbetin bir süre kapalı:";
+      chat.strikes = 0;
+      render();
+      armChatMute();
+      return;
+    }
+    chat.warning = "Bu mesaj gönderilmedi. Küfür, taciz, saldırı ve cinsel içerik yasak.";
+    render();
+    document.getElementById("chat-input")?.focus();
+    return;
+  }
+  if (verdict === "contact") {
+    chat.draft = "";
+    chat.warning = "Bu mesaj gönderilmedi. Telefon, e-posta ve iletişim bilgisi paylaşılamaz.";
+    render();
+    document.getElementById("chat-input")?.focus();
+    return;
+  }
+  chat.warning = "";
+  chat.draft = "";
+  chat.messages.push({ mine: true, text });
+  render();
+  scrollChat();
+  document.getElementById("chat-input")?.focus();
+  if (state.players[1]?.ai) {
+    const serial = chat.serial++;
+    const token = state.token;
+    setTimeout(() => {
+      if (state.token !== token || state.chat !== chat || chat.blocked) return;
+      chat.messages.push({ mine: false, text: aiReply(text, serial) });
+      if (state.screen === "chat") {
+        const draft = document.getElementById("chat-input")?.value || "";
+        chat.draft = draft;
+        render();
+        scrollChat();
+      }
+    }, 700);
+  }
 }
 
 function aboutWhom(label) {
@@ -1718,7 +2058,7 @@ function onSolveNext() {
   clearDust();
   const winner = state.players.findIndex((player) => player.solved);
   if (winner >= 0) {
-    const closed = closedBoxIndexes(state.players[1 - winner]);
+    const closed = allowedClosed(state.players[1 - winner]);
     if (closed.length === 0) {
       showRound();
       return;
@@ -1950,17 +2290,6 @@ function finishMatch() {
   clearTimer();
   state.inputEnabled = false;
   state.finalePhase = "done";
-  if (state.mode !== "ai" && anyBoxOpened()) {
-    showPass({
-      player: 0,
-      next: "finale",
-      title: "Oyuncu 1",
-      body: "Telefonu Oyuncu 1'e ver. Soru gizli cevaplanır.",
-      button: "Oyuncu 1 hazır",
-    });
-    render();
-    return;
-  }
   state.screen = "finale";
   render();
 }
@@ -1988,6 +2317,7 @@ function replay() {
   state.turnHint = "";
   state.confirmQuit = false;
   state.finalePhase = "done";
+  resetMatchFlow();
   state.screen = "length";
   render();
 }
@@ -2036,6 +2366,7 @@ function goHome() {
   state.bubbles = [];
   state.turnHint = "";
   state.dealt = false;
+  resetMatchFlow();
   render();
 }
 
@@ -2153,6 +2484,7 @@ function onMode(mode) {
   state.players = createPlayers(mode, profileReady(profile) ? profile : null, aiProfile());
   state.round = 1;
   state.meet = [null, null];
+  resetMatchFlow();
   if (mode === "human" && !loadAccount()) {
     state.screen = "signup";
     state.draftEmail = "";
@@ -2193,6 +2525,12 @@ function onPassReady() {
     state.askPlayer = pass.player;
     state.finalePhase = "ask";
     state.screen = "finale";
+    render();
+    return;
+  }
+  if (pass.next === "question") {
+    state.askPlayer = pass.player;
+    state.screen = "question";
     render();
     return;
   }
@@ -2419,6 +2757,27 @@ function onConfirmYes() {
     goHome();
     return;
   }
+  if (kind === "chat-block" && state.chat) {
+    state.chat.blocked = true;
+    state.chat.menu = false;
+    const name = state.players[1]?.label;
+    if (name && !state.players[1]?.ai) {
+      const blocks = loadBlocks();
+      if (!blocks.includes(name)) blocks.push(name);
+      saveBlocks(blocks);
+    }
+    clearInterval(chatMuteTimer);
+    state.screen = "finale";
+    render();
+    return;
+  }
+  if (kind === "chat-report" && state.chat) {
+    state.chat.reported = true;
+    state.chat.menu = false;
+    state.chat.warning = "Şikâyetin alındı. Bu denemede bir yere gönderilmez.";
+    render();
+    return;
+  }
   if (kind === "block") {
     const name = state.players[1]?.label;
     if (name && name !== "Yapay zekâ") {
@@ -2484,6 +2843,8 @@ app.addEventListener("click", (event) => {
   } else if (action === "edit-profile") onEditProfile();
   else if (action === "choose-length") onChooseLength(el.dataset.n);
   else if (action === "pick-box") {
+    const rivalPlayer = state.players[1 - state.boxPicker];
+    if (!boxAllowed(rivalPlayer, Number(el.dataset.n))) return;
     const unlock = openBox(state, state.boxPicker, el.dataset.n);
     if (unlock) {
       state.aiBoxNote = "";
@@ -2628,7 +2989,30 @@ app.addEventListener("click", (event) => {
     state.revealToken += 1;
     clearTimeout(revealTimer);
     clearDust();
-    showRound();
+    afterReveal();
+  } else if (action === "answer") onAnswer(el.dataset.yes === "1");
+  else if (action === "ai-pick") {
+    if (state.question && ["rastgele", "evet", "hayir"].includes(el.dataset.pick)) {
+      state.question.aiPick = el.dataset.pick;
+      render();
+    }
+  } else if (action === "open-chat") openChat();
+  else if (action === "chat-menu") {
+    if (!state.chat) return;
+    state.chat.draft = document.getElementById("chat-input")?.value || "";
+    state.chat.menu = !state.chat.menu;
+    render();
+  } else if (action === "chat-close") {
+    if (state.chat) state.chat.draft = document.getElementById("chat-input")?.value || "";
+    clearInterval(chatMuteTimer);
+    state.screen = "finale";
+    render();
+  } else if (action === "chat-block") {
+    state.confirm = { kind: "chat-block", title: "Engellensin mi?", body: "Sohbet kapanır ve bu kişi bir daha eşleşmez." };
+    render();
+  } else if (action === "chat-report") {
+    state.confirm = { kind: "chat-report", title: "Şikâyet edilsin mi?", body: "Bu denemede şikâyet bir yere gönderilmez." };
+    render();
   } else if (action === "ask-quit") {
     state.confirmQuit = true;
     render();
@@ -2650,6 +3034,7 @@ app.addEventListener("submit", (event) => {
   else if (event.target.id === "invite-form") onInvite(event);
   else if (event.target.id === "password-form") onPassword(event);
   else if (event.target.id === "contact-form") onContact(event);
+  else if (event.target.id === "chat-form") onChatSend(event);
 });
 
 document.addEventListener("keydown", (event) => {
@@ -2682,7 +3067,7 @@ document.addEventListener("selectionchange", () => rememberField(document.active
 
 async function boot() {
   try {
-    const response = await fetch("./data/words.json?v=30");
+    const response = await fetch("./data/words.json?v=42");
     if (!response.ok) throw new Error(String(response.status));
     ingestWords(await response.json());
     if (!dictionaryReady()) throw new Error("empty");
