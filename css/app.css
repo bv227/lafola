@@ -1521,8 +1521,8 @@ button.nick {
 }
 
 .trait-col {
-  flex: 0 0 86px;
-  width: 86px;
+  flex: 0 0 100px;
+  width: 100px;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -1531,8 +1531,8 @@ button.nick {
 }
 
 .play-body.thin-side .trait-col {
-  flex-basis: 58px;
-  width: 58px;
+  flex-basis: 100px;
+  width: 100px;
 }
 
 .trait-group {
@@ -2359,8 +2359,8 @@ h3.nick-label.turn-off {
 .g-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--peach); color: #1b3a5f; font-style: normal; font-size: 13px; font-weight: 800; vertical-align: 2px; }
 .g-body { background: #fff; border-radius: 0 0 18px 18px; box-shadow: var(--shadow); overflow: hidden; }
 .g-list { list-style: none; margin: 0; padding: 0; }
-.g-row { display: grid; grid-template-columns: 54px 1fr auto; gap: 12px; align-items: center; padding: 12px 12px; }
-.g-row:nth-child(even) { background: #f1f4f8; }
+.g-list .g-row { display: grid; grid-template-columns: 54px 1fr auto; gap: 12px; align-items: center; padding: 12px 12px; }
+.g-list .g-row:nth-child(even) { background: #f1f4f8; }
 .g-avatar { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: var(--peach); color: #1b3a5f; font-weight: 800; font-size: 1.4rem; box-shadow: inset 0 0 0 3px #1b3a5f; }
 .g-main { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .g-nick { font-size: 1.05rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
