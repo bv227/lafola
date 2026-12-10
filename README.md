@@ -1,4 +1,4 @@
-# Laf Ola – deneme sürümü
+# Laf Olur – deneme sürümü
 
 Statik (derleme gerektirmeyen) Türkçe kelime oyunu prototipi. GitHub Pages ile yayınlanır.
 

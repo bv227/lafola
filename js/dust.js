@@ -25,7 +25,7 @@ export function dustForFinder() {
   const row = document.querySelector(".secret-row");
   if (!row) return;
   const rect = row.getBoundingClientRect();
-  launchSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 2600);
+  launchSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 3800);
 }
 
 export function dustForBox() {
@@ -162,6 +162,8 @@ function launchSparks(cx, cy, duration) {
     { delay: 0, count: 34 },
     { delay: 0.45, count: 26 },
     { delay: 0.9, count: 22 },
+    { delay: 1.55, count: 20 },
+    { delay: 2.15, count: 16 },
   ];
   for (const burst of bursts) {
     for (let i = 0; i < burst.count; i += 1) {

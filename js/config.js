@@ -1,4 +1,4 @@
-import { TRAITS } from "./traits.js?v=27";
+import { TRAITS } from "./traits.js?v=30";
 
 const boxTraits = TRAITS.length;
 const requiredTraits = TRAITS.filter((trait) => trait.required).length;
@@ -17,7 +17,7 @@ export const CONFIG = {
   minAge: 18,
   maxAge: 99,
   maxTraitLength: 40,
-  appName: "Laf Ola",
+  appName: "Laf Olur",
   subscriptionLabel: "Abonelik (99 TL/ay)",
 };
 

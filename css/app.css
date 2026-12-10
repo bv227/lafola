@@ -1039,6 +1039,7 @@ details summary {
 .mascot-svg { width: 150px; height: 170px; display: block; }
 
 .mascot { animation: mascot-in 0.35s ease both; }
+.reveal-maskot { display: block; width: auto; height: 168px; margin-bottom: 28px; }
 
 .wand { transform-box: fill-box; transform-origin: 50% 80%; animation: wand-tap 0.45s ease 0.35s both; }
 .wand-tip { transform-box: fill-box; animation: wand-tap 0.45s ease 0.35s both; }
@@ -1931,7 +1932,7 @@ html.in-game .tile.yok { background: #d9dde3; border-color: #d9dde3; color: #1f2
 .home-brand { text-align: center; margin: 8px 0 14px; }
 .home-logo {
   display: block;
-  width: clamp(220px, 70vw, 280px);
+  width: clamp(290px, 92vw, 368px);
   max-width: 100%;
   height: auto;
   margin: 0 auto;
