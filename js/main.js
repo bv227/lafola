@@ -481,7 +481,7 @@ function homeHTML() {
       <button type="button" class="icon-btn" data-action="menu" aria-label="Menü">☰</button>
     </div>
     <div class="home-brand">
-      <img class="home-logo" src="assets/logo/lafola-logo.svg?v=30" alt="Laf Olur - El âlem ne der?">
+      <img class="home-logo" src="assets/logo/lafola-logo.svg?v=36" alt="Laf Olur - El âlem ne der?">
       <img class="home-maskot" src="${MASCOT_SRC}" alt="Laf Olur maskotu" width="347" height="308">
       <p class="home-score" data-testid="home-score">${esc(homeScoreLine())}</p>
     </div>
@@ -938,6 +938,7 @@ function traitColumnHTML() {
     if (!player?.profile?.order?.length) return "";
     const opened = new Set(player.opened || []);
     const rows = player.profile.order.map((id, n) => {
+      if (!traitById(id)?.required) return "";
       const open = opened.has(n);
       const value = String(player.profile.values?.[id] || "");
       const title = open ? `${traitLabel(id)}: ${value}` : traitLabel(id);
@@ -1018,17 +1019,22 @@ function boxesHTML() {
   const rival = state.players[1 - winner];
   const order = rival?.profile?.order || [];
   const opened = new Set(rival?.opened || []);
-  const boxes = order.map((id, index) => {
+  const boxHTML = (id, index) => {
     if (opened.has(index)) {
       return `<div class="mini-box open"><span>${index + 1}</span><strong>${esc(traitLabel(id))}</strong><em>${esc(rival.profile.values[id])}</em></div>`;
     }
     return `<button type="button" class="mini-box" data-action="pick-box" data-n="${index}"><span>${index + 1}</span><strong>Kapalı</strong></button>`;
-  }).join("");
+  };
+  const entries = order.map((id, index) => ({ id, index }));
+  const requiredBoxes = entries.filter((e) => traitById(e.id)?.required).map((e) => boxHTML(e.id, e.index)).join("");
+  const optionalBoxes = entries.filter((e) => !traitById(e.id)?.required).map((e) => boxHTML(e.id, e.index)).join("");
+  const boxes = `<h2 class="box-group-title">Zorunlu</h2><div class="box-row" data-group="required">${requiredBoxes}</div>`
+    + (optionalBoxes ? `<h2 class="box-group-title">İsteğe bağlı</h2><div class="box-row" data-group="optional">${optionalBoxes}</div>` : "");
   return `<section class="screen" data-testid="boxes">
     ${stageHTML(["Eşleşme", `Tur ${state.round}`])}
     <p class="progress">${esc(progressLine(winner))}</p>
     <p class="lead">Tebrikler! Kelimeyi buldun. Rakibinin bir kutusunu seç ve aç.</p>
-    <div class="box-row">${boxes}</div>
+    ${boxes}
   </section>`;
 }
 

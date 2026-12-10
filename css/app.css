@@ -2246,3 +2246,11 @@ h3.nick-label.turn-off {
   text-shadow: none;
   opacity: 1;
 }
+
+.box-group-title {
+  margin: 14px 0 0;
+  font-size: 0.95rem;
+  color: var(--primary);
+  text-align: left;
+}
+.box-group-title + .box-row { margin-top: 6px; }
