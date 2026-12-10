@@ -178,23 +178,23 @@ export const TRAITS = [
     options: ["Bekâr", "Evli", "Boşanmış", "Dul", "Belirtmek istemiyorum"],
   },
   { id: "arayis", label: "Ne arıyorum?", required: true, type: "chips", options: LOOKING, max: 80 },
-  { id: "boy", label: "Boy", type: "select", options: numberOptions(140, 225, "cm") },
-  { id: "kilo", label: "Kilo", type: "select", options: numberOptions(40, 200, "kg") },
-  { id: "meslek", label: "Meslek", type: "meslek", options: MESLEK_OPTIONS },
+  { id: "boy", label: "Boy", required: true, type: "select", options: numberOptions(140, 225, "cm") },
+  { id: "kilo", label: "Kilo", required: true, type: "select", options: numberOptions(40, 200, "kg") },
+  { id: "meslek", label: "Meslek", required: true, type: "meslek", options: MESLEK_OPTIONS },
   {
     id: "cocuk",
     label: "Çocuk durumu",
     type: "select",
     options: ["Çocuğum yok", "Çocuğum var", "Belirtmek istemiyorum"],
   },
-  { id: "burc", label: "Burç", type: "select", options: SIGNS },
+  { id: "burc", label: "Burç", required: true, type: "select", options: SIGNS },
   { id: "renk", label: "Favori renk", type: "text", placeholder: "Örneğin mavi" },
   { id: "yemek", label: "Yemek", type: "text", placeholder: "Örneğin mantı" },
   { id: "hobi", label: "Hobi", type: "text", placeholder: "Örneğin yürüyüş" },
   { id: "kitap", label: "Kitap", type: "text", placeholder: "Bir kitap adı" },
   { id: "muzik", label: "Müzik", type: "text", placeholder: "Bir tür veya sanatçı" },
   { id: "film", label: "Film", type: "text", placeholder: "Bir film adı" },
-  { id: "cumle", label: "Kendini tek cümleyle anlat", type: "text", max: 80, placeholder: "Kısa bir cümle" },
+  { id: "cumle", label: "Kendini tek cümleyle anlat", required: true, type: "text", max: 80, placeholder: "Kısa bir cümle" },
 ];
 
 const BY_ID = Object.fromEntries(TRAITS.map((trait) => [trait.id, trait]));
