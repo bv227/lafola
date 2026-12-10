@@ -137,7 +137,7 @@ function launchFirework(left, top, width, height, duration, options = {}) {
   frame = requestAnimationFrame(draw);
 }
 
-const SPARK = ["#FFFBEA", "#FFEFA8", "#FFD95C", "#FFC933"];
+const SPARK = ["#FFE58A", "#FFD24D", "#F6BE2E", "#FFC933"];
 
 function launchSparks(cx, cy, duration) {
   clearDust();
@@ -175,7 +175,7 @@ function launchSparks(cx, cy, duration) {
         g: 260,
         life: 0.7 + Math.random() * 0.6,
         delay: burst.delay + Math.random() * 0.08,
-        size: 1.1 + Math.random() * 1.2,
+        size: 2.3 + Math.random() * 1.3,
         color: SPARK[i % SPARK.length],
         twinkle: Math.random() * Math.PI * 2,
       });
@@ -197,22 +197,30 @@ function launchSparks(cx, cy, duration) {
         y: spark.y + spark.vy * a + 0.5 * spark.g * a * a,
       });
       const head = pos(age);
-      const tail = pos(Math.max(0, age - 0.07));
+      const tail = pos(Math.max(0, age - 0.08));
       const fade = 1 - age / spark.life;
       const flicker = 0.65 + 0.35 * Math.sin(age * 38 + spark.twinkle);
+      // warm outline so the spark stands out on the light board
+      ctx.strokeStyle = "#D99A12";
+      ctx.globalAlpha = Math.max(0, fade * 0.55);
+      ctx.lineWidth = spark.size * 0.85 + 1.3;
+      ctx.beginPath();
+      ctx.moveTo(tail.x, tail.y);
+      ctx.lineTo(head.x, head.y);
+      ctx.stroke();
       // thin bright trail
       ctx.strokeStyle = spark.color;
       ctx.globalAlpha = Math.max(0, fade * 0.9);
-      ctx.lineWidth = spark.size * 0.9;
+      ctx.lineWidth = spark.size * 0.72;
       ctx.beginPath();
       ctx.moveTo(tail.x, tail.y);
       ctx.lineTo(head.x, head.y);
       ctx.stroke();
       // glowing head
-      ctx.globalAlpha = Math.max(0, fade * flicker * 0.35);
+      ctx.globalAlpha = Math.max(0, fade * flicker * 0.5);
       ctx.fillStyle = "#FFD95C";
       ctx.beginPath();
-      ctx.arc(head.x, head.y, spark.size * 2.6, 0, Math.PI * 2);
+      ctx.arc(head.x, head.y, spark.size * 2.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = Math.max(0, fade * flicker);
       ctx.fillStyle = "#FFFDF2";
