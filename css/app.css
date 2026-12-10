@@ -1999,6 +1999,7 @@ html.in-game .tile.yok { background: #d9dde3; border-color: #d9dde3; color: #1f2
 .home-brand { text-align: center; margin: 8px 0 14px; }
 .home-logo {
   display: block;
+  transform: translateX(-14px);
   width: clamp(290px, 92vw, 368px);
   max-width: 100%;
   height: auto;
