@@ -1040,11 +1040,56 @@ details summary {
 
 .mascot { animation: mascot-in 0.35s ease both; }
 .reveal-maskot { display: block; width: auto; height: 168px; margin-bottom: 28px; }
+.reveal-cast {
+  position: relative;
+  width: 166px;
+  height: 168px;
+  margin-bottom: 28px;
+  animation: wand-approach 0.9s ease 0.45s forwards;
+}
+.reveal-cast .reveal-maskot { margin-bottom: 0; }
+.reveal-body { display: block; width: auto; height: 168px; }
+
+.reveal-grin, .reveal-brow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: auto;
+  height: 168px;
+  opacity: 0;
+  pointer-events: none;
+}
+.reveal-grin { animation: grin-in 0.18s ease 1.35s forwards; }
+.reveal-brow { animation: brow-show 0.01s linear 1.35s forwards, brow-lift 2.1s ease-in-out 1.55s forwards; }
+
+@keyframes grin-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes brow-show {
+  to { opacity: 1; }
+}
+
+@keyframes brow-lift {
+  0%, 20%, 34%, 54%, 67%, 87%, 100% { transform: translateY(0); }
+  10%, 44%, 77% { transform: translateY(-13px); }
+}
+
+.reveal-wand {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: auto;
+  height: 168px;
+  transform-origin: 16.2% 42.1%;
+  animation: wand-swing 0.9s ease 0.45s forwards;
+}
 
 .wand { transform-box: fill-box; transform-origin: 50% 80%; animation: wand-tap 0.45s ease 0.35s both; }
 .wand-tip { transform-box: fill-box; animation: wand-tap 0.45s ease 0.35s both; }
 
-.gift { position: relative; width: 92px; height: 78px; margin-top: 8px; animation: gift-show 1.15s ease 0.55s both; }
+.gift { position: relative; width: 92px; height: 78px; margin-top: 8px; }
 
 .gift-box {
   position: absolute;
@@ -1076,7 +1121,7 @@ details summary {
   height: 22px;
   background: #2f5d8c;
   border-radius: 8px 8px 4px 4px;
-  animation: lid-open 0.35s ease 1.45s forwards;
+  animation: lid-open 0.35s ease 1.35s forwards;
 }
 
 .gift-lid::after {
@@ -1098,7 +1143,7 @@ details summary {
   border-radius: 50%;
   background: radial-gradient(circle, #fff 0%, #ffdccb 45%, transparent 70%);
   opacity: 0;
-  animation: puff 0.45s ease 1.45s both;
+  animation: puff 0.45s ease 1.35s both;
 }
 
 .confetti { position: absolute; width: 10px; height: 10px; left: 50%; top: 58%; }
@@ -1110,7 +1155,7 @@ details summary {
   border-radius: 2px;
   background: var(--primary);
   opacity: 0;
-  animation: popper 0.7s ease calc(1.45s + var(--i) * 0.015s) both;
+  animation: popper 0.7s ease calc(1.35s + var(--i) * 0.015s) both;
 }
 
 .confetti i:nth-child(3n) { background: var(--peach); }
@@ -1125,7 +1170,18 @@ details summary {
   font-weight: 800;
   text-align: center;
   opacity: 0;
-  animation: trait-in 0.35s ease 1.6s forwards;
+  animation: trait-in 0.35s ease 1.55s forwards;
+}
+
+
+@keyframes wand-approach {
+  0% { transform: translate(0, 0); }
+  100% { transform: translate(62px, 86px); }
+}
+
+@keyframes wand-swing {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(-160deg); }
 }
 
 @keyframes mascot-in {
@@ -1185,7 +1241,7 @@ details summary {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mascot, .wand, .wand-tip, .gift, .gift-lid, .puff, .confetti i, .trait-pop {
+  .mascot, .reveal-cast, .reveal-wand, .reveal-grin, .reveal-brow, .wand, .wand-tip, .gift, .gift-lid, .puff, .confetti i, .trait-pop {
     animation: none !important;
   }
   .trait-pop { opacity: 1; }
@@ -2065,3 +2121,38 @@ canvas.dust {
 .mascot-note p { margin: 0; font-size: 1.15rem; font-weight: 800; color: #1b2a4a; text-align: center; }
 
 .screen-game { position: relative; }
+
+/* nick-style-all: rumuzların kendi rengi yok, ortak zemin */
+button.nick, .nick-label {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 3px 9px;
+  color: #1f3f66 !important;
+  background: rgba(47, 93, 140, 0.10);
+  font-weight: 800;
+  opacity: 1;
+  line-height: 1.25;
+}
+.nick-wrap { max-width: 170px; }
+button.nick { max-width: 170px; font-size: 13px; }
+.nick-row.active .nick {
+  color: #1b3a5f !important;
+  background: rgba(47, 93, 140, 0.22);
+  box-shadow: inset 0 0 0 1.5px rgba(47, 93, 140, 0.55);
+  text-shadow: none;
+}
+.nick-row.idle .nick {
+  color: #4a5d75 !important;
+  background: rgba(47, 93, 140, 0.07);
+  opacity: 1;
+}
+.trait-group h3.nick-label {
+  padding: 2px 4px;
+  font-size: 10px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+}
+.score-stack .score-name.nick-label { font-size: 15px; padding: 3px 11px; }
+.mode-title .nick-label { font-size: inherit; }
