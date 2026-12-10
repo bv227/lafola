@@ -279,7 +279,7 @@ export function normalizeProfile(draft) {
       }
       value = String(age);
     }
-    if (trait.required && !value) return { error: "Cinsiyet, yaş, şehir, medeni durum ve ne aradığın gerekli." };
+    if (trait.required && !value) return { error: "Cinsiyet, yaş, şehir, medeni durum, ne aradığın, boy, kilo, burç, meslek ve kendini anlattığın cümle gerekli." };
     if (!value) continue;
     const max = trait.max || CONFIG.maxTraitLength;
     if ([...value].length > max) {
@@ -289,7 +289,7 @@ export function normalizeProfile(draft) {
     order.push(trait.id);
   }
   if (!draft?.adult) return { error: "Devam etmek için 18+ onayını işaretle." };
-  if (order.length < CONFIG.minTraits) return { error: "Cinsiyet, yaş, şehir, medeni durum ve ne aradığın gerekli." };
+  if (order.length < CONFIG.minTraits) return { error: "Cinsiyet, yaş, şehir, medeni durum, ne aradığın, boy, kilo, burç, meslek ve kendini anlattığın cümle gerekli." };
   return { profile: { order, values, adult: true } };
 }
 
@@ -362,12 +362,18 @@ export function checkNick(raw, taken = []) {
   return { nick };
 }
 
+function matchAiOrder(humanProfile, aiProfileData) {
+  const order = humanProfile?.order;
+  if (!aiProfileData || !Array.isArray(order) || !order.length) return aiProfileData;
+  return { ...aiProfileData, order: order.filter((id) => aiProfileData.values?.[id] != null) };
+}
+
 export function createPlayers(mode, humanProfile, aiProfileData) {
   const mine = humanProfile?.nick || (mode === "ai" ? "Sen" : "Oyuncu 1");
   if (mode === "ai") {
     return [
       blankPlayer(mine, false, humanProfile),
-      blankPlayer("Yapay zekâ", true, aiProfileData),
+      blankPlayer("Yapay zekâ", true, matchAiOrder(humanProfile, aiProfileData)),
     ];
   }
   return [blankPlayer(mine, false, humanProfile), blankPlayer("Oyuncu 2", false, null)];

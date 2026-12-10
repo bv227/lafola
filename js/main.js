@@ -556,7 +556,7 @@ function gamesHTML() {
   const games = loadGames();
   const rows = games.length
     ? games.map((game) => `<button type="button" class="mode mode-quiet" data-action="open-saved" data-id="${esc(game.id)}">
-        <span class="mode-title"><span class="nick-label">${esc(game.title)}</span> ${game.yourTurn && game.status === "open" ? `<i class="badge">Sıra sende</i>` : ""}</span>
+        <span class="mode-title"><span class="nick-label nick-other">${esc(game.title)}</span> ${game.yourTurn && game.status === "open" ? `<i class="badge">Sıra sende</i>` : ""}</span>
         <span class="mode-sub">${esc(game.note || "")}</span>
       </button>`).join("")
     : `<p>Açık oyun yok. Yeni Oyun ile başla.</p>`;
@@ -785,9 +785,9 @@ function profileHTML() {
     </div>`).join("");
   return `<section class="screen" data-testid="profile">
     ${state.profileReturn === "round" ? stageHTML(["Eşleşme"]) : ""}
-    <p class="eyebrow">${guest ? "Oyuncu 2" : `<span class="nick-label">${esc(state.draftNick || "Rumuz")}</span>`}</p>
+    <p class="eyebrow">${guest ? "Oyuncu 2" : `<span class="nick-label nick-self">${esc(state.draftNick || "Rumuz")}</span>`}</p>
     <h1>${guest ? "Oyuncu 2 özellikleri" : "Özelliklerini yaz"}</h1>
-    <p>Rumuzun: <strong>${esc(state.draftNick || "")}</strong>. Cinsiyet, yaş, şehir, medeni durum ve ne aradığın gerekli. Diğerleri isteğe bağlı. Doldurduğun her özellik oyunda bir kutu olur.</p>
+    <p>Rumuzun: <strong>${esc(state.draftNick || "")}</strong>. Cinsiyet, yaş, şehir, medeni durum, ne aradığın, boy, kilo, burç, meslek ve kendini anlattığın cümle gerekli. Diğerleri isteğe bağlı. Doldurduğun her özellik oyunda bir kutu olur.</p>
     <form id="profile-form">
       ${rows}
       <div class="field">
@@ -895,10 +895,9 @@ function gameHTML() {
 function playerChip(index) {
   const player = state.players[index];
   if (!player) return "";
-  const active = state.turn === index;
-  return `<div class="nick-row ${active ? "active" : "idle"}">
+  return `<div class="nick-row ${index === 0 ? "nick-self" : "nick-other"} ${state.turn === index ? "turn-on" : "turn-off"}">
     <span class="nick-wrap">
-      <button type="button" class="nick" data-action="open-traits" data-who="${index}"${colorAttr(player)}>${esc(player.label)}${player.ai ? ` <span class="ai-level">${esc(aiLevelById(state.aiLevel).name)}</span>` : ""}</button>
+      <button type="button" class="nick" data-action="open-traits" data-who="${index}"${colorAttr(player)}>${esc(shownName(player))}</button>
     </span>
   </div>`;
 }
@@ -920,13 +919,18 @@ const SHORT_TRAIT = {
   muzik: ["Müzik", "Müz"],
   film: ["Film", "Film"],
   arayis: ["Arıyor", "Arı"],
-  cumle: ["Cümle", "Cüm"],
+  cumle: ["Cümlen", "Cümlen"],
 };
 
 function shortTrait(id, length) {
   const pair = SHORT_TRAIT[id];
   if (!pair) return traitLabel(id);
   return length >= 8 ? pair[1] : pair[0];
+}
+
+function shownName(player) {
+  if (player?.ai) return aiLevelById(state.aiLevel).name;
+  return player?.label || "";
 }
 
 function traitColumnHTML() {
@@ -944,8 +948,7 @@ function traitColumnHTML() {
         <i class="mark" aria-hidden="true">${open ? "✓" : ""}</i>${body}
       </button>`;
     }).join("");
-    const level = player.ai ? ` <span class="ai-level">${esc(aiLevelById(state.aiLevel).name)}</span>` : "";
-    return `<div class="trait-group"><h3 class="nick-label">${esc(player.label)}${level}</h3><div class="trait-list">${rows}</div></div>`;
+    return `<div class="trait-group"><h3 class="nick-label ${index === 0 ? "nick-self" : "nick-other"} ${state.turn === index ? "turn-on" : "turn-off"}">${esc(shownName(player))}</h3><div class="trait-list">${rows}</div></div>`;
   }).join("");
   return `<aside class="trait-col" data-testid="trait-col" aria-label="Kutular">${groups}</aside>`;
 }
@@ -1109,7 +1112,7 @@ function continueHTML() {
   const player = state.players[state.askPlayer];
   return `<section class="screen" data-testid="continue">
     ${stageHTML(["Eşleşme", `Tur ${state.round}`, "Sonuç"])}
-    <p class="eyebrow"><span class="nick-label">${esc(player?.label || "")}</span></p>
+    <p class="eyebrow"><span class="nick-label ${player === state.players[0] ? "nick-self" : "nick-other"}">${esc(shownName(player))}</span></p>
     <h1>Devam edelim mi?</h1>
     <p class="progress">${esc(progressLine(state.askPlayer))}</p>
     <p>Yeni bir kelime gelecek. İkiniz de devam derseniz oyun sürer.</p>
@@ -1155,12 +1158,12 @@ function scoreStackHTML() {
   if (!left || !right) return "";
   return `<div class="score-stack" data-testid="score">
     <div class="score-person">
-      <p class="score-name nick-label">${esc(left.label)}</p>
+      <p class="score-name nick-label nick-self">${esc(shownName(left))}</p>
       ${boxProgress(0)}
       <div class="pills">${traitPills(left)}</div>
     </div>
     <div class="score-person">
-      <p class="score-name nick-label">${esc(right.label)}</p>
+      <p class="score-name nick-label nick-other">${esc(shownName(right))}</p>
       ${boxProgress(1)}
       <div class="pills">${traitPills(right)}</div>
     </div>
@@ -1198,7 +1201,7 @@ function scoreLineHTML() {
 function personCard(index) {
   const player = state.players[index];
   if (!player) return "";
-  const initial = [...(player.label || "?")][0] || "?";
+  const initial = [...(shownName(player) || "?")][0] || "?";
   return `<article class="card person-card">
     <div class="person-head">
       <span class="avatar ${index === 0 ? "me" : "them"}">${esc(initial)}</span>
@@ -1222,7 +1225,7 @@ function finaleHTML() {
   } else if (asking) {
     const player = state.players[state.askPlayer];
     extra = `<div class="card ask-card" data-testid="ask">
-      <p class="eyebrow"><span class="nick-label">${esc(player?.label || "")}</span></p>
+      <p class="eyebrow"><span class="nick-label ${player === state.players[0] ? "nick-self" : "nick-other"}">${esc(shownName(player))}</span></p>
       <h2>Tanışmak ister misin?</h2>
       <p>İkiniz de evet derse eşleşirsiniz. Cevabın, diğeri seçene kadar gizli kalır.</p>
       <button type="button" class="btn" data-action="meet" data-yes="1">Evet</button>
@@ -1549,6 +1552,10 @@ function dealBoxes() {
     if (!full?.order?.length) continue;
     player.fullProfile = full;
     player.profile = pickGameTraits(full);
+    if (player.ai && state.players[0]?.profile?.order?.length) {
+      const mine = new Set(state.players[0].profile.order);
+      player.profile.order = player.profile.order.filter((id) => mine.has(id));
+    }
     player.opened = [];
     player.solved = false;
   }
