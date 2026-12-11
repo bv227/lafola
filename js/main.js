@@ -1401,6 +1401,32 @@ function revealHTML() {
   </section>`;
 }
 
+// v45: kutu seçiminde zorunlu kutular başlık ve simgeyle, isteğe bağlı kutuların hepsi "Sürpriz" olarak görünür.
+const BOX_ICON_PATHS = {
+  cinsiyet: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.2-4 4-6 7.5-6s6.3 2 7.5 6"/>',
+  yas: '<path d="M4 20h16v-7H4z"/><path d="M4 13c1.5-2 3-2 4 0 1.5-2 3-2 4 0 1.5-2 3-2 4 0 1.5-2 3-2 4 0"/><path d="M12 9V6"/><path d="M10.8 4.5c.6-.8 1.8-.8 2.4 0"/>',
+  sehir: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  medeni: '<circle cx="9" cy="13" r="5"/><circle cx="15" cy="13" r="5"/>',
+  arayis: '<path d="M4 5h16v11h-9l-5 4v-4H4z"/><path d="M8 10.5h8"/>',
+  boy: '<rect x="8" y="3" width="8" height="18" rx="1.5"/><path d="M8 7h3M8 11h4M8 15h3"/>',
+  kilo: '<rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M8 9a4.5 4.5 0 0 1 8 0"/><path d="M12 9l1.8-1.6"/>',
+  meslek: '<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5"/><path d="M3.5 12.5h17"/>',
+  cocuk: '<circle cx="12" cy="6" r="3"/><path d="M7 20v-4a5 5 0 0 1 10 0v4"/><path d="M9.5 20v-3M14.5 20v-3"/>',
+  burc: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.9l-5.3 2.8 1.1-5.9-4.3-4.1 5.9-.8z"/>',
+  renk: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.6-1-2.6 0-.8.7-1.4 1.6-1.4H17a3.5 3.5 0 0 0 3.5-3.5c0-4.3-3.8-7.8-8.5-7.8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="8" r="1"/>',
+  yemek: '<path d="M3.5 11h17a8.5 8.5 0 0 1-17 0z"/><path d="M9 7.5c0-1.5 1-1.5 1-3M13.5 7.5c0-1.5 1-1.5 1-3"/>',
+  hobi: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-3 3-3 14 0 17M12 3.5c3 3 3 14 0 17"/>',
+  kitap: '<path d="M12 6c-2-1.5-5-2-8.5-1.5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5v-13C17 4 14 4.5 12 6z"/><path d="M12 6v13"/>',
+  muzik: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  film: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9.5h17M8 5v14M16 5v14"/>',
+  cumle: '<path d="M4 6.5h16M4 11h16M4 15.5h10"/>',
+  surpriz: '<rect x="4" y="10" width="16" height="10" rx="1.5"/><path d="M3 7h18v3H3z"/><path d="M12 7v13"/><path d="M12 7c-1.5-3.5-5.5-3-4.5-.8.6 1.2 3 1 4.5.8zM12 7c1.5-3.5 5.5-3 4.5-.8-.6 1.2-3 1-4.5.8z"/>',
+};
+function boxIcon(id) {
+  const paths = BOX_ICON_PATHS[id] || BOX_ICON_PATHS.surpriz;
+  return `<svg class="box-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+}
+
 function boxesHTML() {
   const winner = state.boxPicker;
   const rival = state.players[1 - winner];
@@ -1410,7 +1436,9 @@ function boxesHTML() {
     if (opened.has(index)) {
       return `<div class="mini-box open"><span>${index + 1}</span><strong>${esc(traitLabel(id))}</strong><em>${esc(rival.profile.values[id])}</em></div>`;
     }
-    return `<button type="button" class="mini-box" data-action="pick-box" data-n="${index}"><span>${index + 1}</span><strong>Kapalı</strong></button>`;
+    const surprise = !traitById(id)?.required;
+    const name = surprise ? "Sürpriz" : traitLabel(id);
+    return `<button type="button" class="mini-box labeled${surprise ? " surprise" : ""}" data-action="pick-box" data-n="${index}" aria-label="${index + 1}. kutu: ${esc(name)}, kapalı"><span>${index + 1}</span>${boxIcon(surprise ? "surpriz" : id)}<strong class="box-name">${esc(name)}</strong><em class="box-state">Kapalı</em></button>`;
   };
   const entries = order.map((id, index) => ({ id, index }));
   const requiredBoxes = entries.filter((e) => traitById(e.id)?.required).map((e) => boxHTML(e.id, e.index)).join("");
