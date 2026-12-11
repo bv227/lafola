@@ -99,7 +99,7 @@ function ringBoxBell() {
   const source = audioCtx.createBufferSource();
   const gain = audioCtx.createGain();
   source.buffer = boxBellBuffer;
-  gain.gain.value = 0.322;
+  gain.gain.value = 0.203;
   source.connect(gain);
   gain.connect(audioCtx.destination);
   source.start();
