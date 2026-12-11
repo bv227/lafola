@@ -39,7 +39,7 @@ import { aiProfile, canonicalLooking, fieldLabel, LOOKING, MESLEK_OPTIONS, trait
 import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=30";
 import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=30";
 import { recordLoss, recordWin, scoreOf } from "./scores.js?v=30";
-import { playBox, stopBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=38";
+import { playBox, stopBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=46";
 import { aiReply, checkMessage } from "./chat.js?v=40";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=30";
 import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=30";

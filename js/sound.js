@@ -56,7 +56,7 @@ export function playChime() {
     osc.type = "sine";
     osc.frequency.setValueAtTime(freq, at);
     gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(0.05, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.126, at + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
@@ -99,7 +99,7 @@ function ringBoxBell() {
   const source = audioCtx.createBufferSource();
   const gain = audioCtx.createGain();
   source.buffer = boxBellBuffer;
-  gain.gain.value = 0.9;
+  gain.gain.value = 0.457;
   source.connect(gain);
   gain.connect(audioCtx.destination);
   source.start();
