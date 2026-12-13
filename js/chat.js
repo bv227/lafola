@@ -25,12 +25,13 @@ const ABUSE_STEMS = [
   "orospu", "siktir", "sikeyim", "sikerim", "yarrak", "yarak", "amina", "aminako", "amcik",
   "pezevenk", "kahpe", "kaltak", "fahise", "gavat", "serefsiz", "gerizekali", "pust", "ibne", "yavsak",
   "dalyarak", "olduruc", "oldururum", "gebertir", "dovecegim", "doverim", "geberin", "gebersin",
-  "seks", "sex", "porno", "ciplak", "nude", "sevisel", "yatalim", "yatagina", "azgin", "sapik",
+  "seks", "sex", "porno", "ciplak", "nude", "sevis", "yatalim", "yatagina", "azgin", "sapik",
+  "orgazm", "penis", "vajina", "erotik", "mastur", "sakso", "yalayayim", "yalarim", "azdir", "kaldirdim", "sokayim", "sokarim", "gogus",
 ];
 // Yalnızca tek başına kelime olarak yakalanır ("sıkıntı", "götürmek" gibi masum kelimeler geçsin diye).
-const ABUSE_WORDS = ["amk", "aq", "sik", "got", "pic", "oc", "mk", "salak", "aptal", "dangalak", "meme", "memeler", "gerzek"];
+const ABUSE_WORDS = ["amk", "aq", "sik", "got", "pic", "oc", "mk", "salak", "aptal", "dangalak", "meme", "memeler", "gerzek", "anal", "oral"];
 // Boşluklarla bölünmüş denemeler için ("s i k t i r").
-const ABUSE_SPACED = ["orospu", "siktir", "yarrak", "pezevenk", "amina", "kahpe", "porno", "seks"];
+const ABUSE_SPACED = ["orospu", "siktir", "yarrak", "pezevenk", "amina", "kahpe", "porno", "seks", "sevis"];
 
 export function abuseCheck(text) {
   const folded = fold(text);
