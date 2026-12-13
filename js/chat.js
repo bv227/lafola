@@ -1,4 +1,4 @@
-// Sohbet denetimi: küfür, taciz, saldırı, cinsellik ve iletişim bilgisi.
+// Sohbet denetimi: küfür, taciz, hakaret, teklif, tehdit, kavga, suç içeriği ve iletişim bilgisi.
 // Bu deneme tarayıcıda çalışır; gerçek sohbette aynı kontrol sunucuda da yapılmalı.
 
 const LEET = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "@": "a", "$": "s", "€": "e", "!": "i" };
@@ -27,11 +27,101 @@ const ABUSE_STEMS = [
   "dalyarak", "olduruc", "oldururum", "gebertir", "dovecegim", "doverim", "geberin", "gebersin",
   "seks", "sex", "porno", "ciplak", "nude", "sevis", "yatalim", "yatagina", "azgin", "sapik",
   "orgazm", "penis", "vajina", "erotik", "mastur", "sakso", "yalayayim", "yalarim", "azdir", "kaldirdim", "sokayim", "sokarim", "gogus",
+  // v=50: hakaret / argo (ayırt edici kökler)
+  "salak", "aptal", "dangalak", "ahmak", "embesil", "beyinsiz", "haysiyetsiz", "namussuz", "surtuk",
+  "sikis", "sikic", "sikim", "sikik", "sikko", "sikeyim", "sikime", "gotveren", "gotlek", "yarram", "yarrag",
+  "amkoy", "amcigi", "godos", "kerhane", "kerane", "surtug", "kancik", "serefsis",
+  "tecavuz", "tecavus", "taciz", "pedofil", "ensest", "lolita",
+  // v=50: tehdit / şiddet
+  "oldurur", "oldurece", "oldurcem", "gebert", "gebertece", "bicaklar", "bicaklic", "bogarim", "bogacag", "bogucam",
+  "doverim", "doverm", "dovece", "dovucem", "dovuselim", "dovusuruz", "dovusmek",
+  // v=50: suç
+  "uyusturucu", "eroin", "kokain", "bonzai", "metamfetamin", "ekstazi", "uyustur", "santaj", "torbaci",
 ];
 // Yalnızca tek başına kelime olarak yakalanır ("sıkıntı", "götürmek" gibi masum kelimeler geçsin diye).
-const ABUSE_WORDS = ["amk", "aq", "sik", "got", "pic", "oc", "mk", "salak", "aptal", "dangalak", "meme", "memeler", "gerzek", "anal", "oral"];
+// Kısa ve anlamı bağlama göre değişen kelimeler burada ("mal", "it", "adi" gibi).
+const ABUSE_WORDS = ["amk", "aq", "sik", "got", "pic", "oc", "mk", "salak", "aptal", "dangalak", "meme", "memeler", "gerzek", "anal", "oral",
+  "sg", "sktr", "amq", "mq", "awk", "amnk", "amkya", "amqya", "sgit", "sgtir", "amcik", "aminakoyim", "aminakoyayim", "hassiktir", "haysktir",
+  "am", "ami", "amina", "amini", "aminiza", "gotlek",
+  "pic", "pici", "picin", "picine", "picler", "picleri", "pickurusu", "piclik", "picsin",
+  "mal", "malsin", "malsiniz", "mallik", "malligin", "it", "itsin", "itler", "eseksin", "esekler", "esoglu", "esekoglu",
+  "okuzsun", "okuzler", "hiyarsin", "hıyarsın", "hiyarlar", "hıyarlar", "adisin", "adiler", "kancik", "kasarsin", "kasarsın", "kasarlar",
+  "keko", "ezik", "eziksin", "ezikler", "lavuk", "lavuksun", "angut", "angutsun", "ibnesi", "ibine", "pust", "pustun", "dallama", "dallamasin",
+  "gerzek", "gerizekali", "dangalak", "ahmak", "embesil", "nonos", "zibidi", "hirt", "hirtin",
+  "serefsiz", "pisliksin", "kepazesin", "kepaze", "yavsak", "yavsaklar", "denyo", "denyosun",
+  "abazan", "manyak", "manyaksin", "manyaklar", "manyakmisin", "salaksin", "aptalsin",
+  "esrar", "esrari", "esrarcisi", "esrarcidan", "meth", "tinerci", "hapci", "fidye", "kumarhane",
+];
+// Liste de aynı şekilde sıkıştırılır ("dallama" -> "dalama").
+const ABUSE_WORD_SET = new Set(ABUSE_WORDS.map(squeeze));
 // Boşluklarla bölünmüş denemeler için ("s i k t i r").
-const ABUSE_SPACED = ["orospu", "siktir", "yarrak", "pezevenk", "amina", "kahpe", "porno", "seks", "sevis"];
+const ABUSE_SPACED = ["orospu", "siktir", "yarrak", "pezevenk", "amina", "kahpe", "porno", "seks", "sevis",
+  "kokain", "eroin", "salak", "aptal", "gerizekali", "dangalak", "uyusturucu", "oldururum", "serefsiz"];
+
+// Nokta, tire, yıldızla bölünmüş yazımlar ("s.i.k.t.i.r", "o*rospu", "s-a-l-a-k").
+const MASK_CHARS = /[.*_\-\/\\|+'’"~,]/;
+
+// Çok kelimeli tehdit, teklif, kavga ve suç ifadeleri. Metin sadeleştirilip tek boşluklu hale getirilir.
+const ABUSE_PHRASES = [
+  // tehdit
+  /\b(seni|sizi)\s+(bulurum|bulucam|bulacagim|bulacam|buluruz)\b/,
+  /\b(evi?ni|evinizi|nerede oturdugunu|nerde oturdugunu|adresini)\s+(biliyorum|biliyom|biliyoz|ogrendim|bulurum|buldum)\b/,
+  /\b(kafani|kafanizi|bacaklarini|kemiklerini|agzini|burnunu|dislerini|kolunu)\s+(\w+\s+)?(kirarim|kiracam|kiracagim|kiricam|patlatirim|patlaticam|dagitirim|dagiticam)\b/,
+  /\bagzini\s+burnunu\b/,
+  /\b(seni|sizi)\s+(vururum|vuracam|vuracagim|keserim|kesecem|kesecegim|bogarim|bicaklarim|gebertirim|oldururum|oldurcem|oldurecegim|doverim|doverm|dovecegim|paramparca ederim|mahvederim|bitiririm|yakarim|gebertecegim)\b/,
+  /\b(seni|sizi)\s+\w+\s+(oldururum|gebertirim|bogarim|bicaklarim)\b/,
+  /\bcanina\s+(okurum|okuyacagim|okuycam)\b/,
+  /\b(seni|sana)\s+(gebert|oldur)/,
+  /\bhesabini\s+(sorarim|soracam|gorurum|gorucem|kesecegim|keserim)\b/,
+  /\b(seni|sana)\s+mahveder/,
+  /\bgununu\s+(gosteririm|gosteririm|gostercem|gosterecegim)\b/,
+  /\bgozunu\s+(oyarim|oyacam|patlatirim)\b/,
+  /\bannen(i|in)\s+\w*(sik|am)/,
+  // kavga / saldırı
+  /\bdovus(elim|uruz|mek)\b/,
+  /\bgel\s+(de\s+)?(dovus|kavga|dov)/,
+  /\bkavga\s+(edelim|cikar|cikarma|mi istiyorsun|istiyorsan|arama|cikaracagim|cikaricam)\b/,
+  /\b(seni|sizi)\s+dover/,
+  /\bterbiyesiz(lik)?\s+(yapma|etme|herif|adam)\b/,
+  /\bdefol\b/,
+  /\bsiktir\s*git\b/,
+  /\b(cehennem|cehenem)\s+ol\b/,
+  /\bkes\s+sesini\b/,
+  // cinsel teklif / taciz
+  /\b(odana|evine|otel|otele|bana)\s+(geleyim|gel|gelsene|gelirmisin|gelir misin)\b/,
+  /\bgecelik\s+(kac|ne kadar|ucret|fiyat)/,
+  /\b(foto|fotograf|fotolarini|fotograflarini|resmini|resimlerini|videonu)\s*\w*\s*(at|gonder|yolla|atsana|gondersene)\b/,
+  /\b(at|gonder|yolla)\s+(bana\s+)?(foto|fotograf|resim)\w*/,
+  /\b(soyun|soyunsana|soyunur musun)\b/,
+  /\b(vucudunu|vucudun)\s+(goster|gormek)/,
+  /\b(seninle|senle)\s+(yatmak|birlikte olmak|olmak istiyorum)\b/,
+  /\b(beraber|birlikte)\s+(yatalim|uyuyalim)\b/,
+  /\bgece(yi)?\s+(beraber|birlikte)\s+gecirelim\b/,
+  /\b(benimle|bana)\s+(yat|yatarmisin|yatar misin)\b/,
+  /\bpara\s+(karsiligi|veririm|vereyim|icin)\s+\w*\s*(iliski|birlikte|beraber|yat|bulus)/,
+  /\b(iliski|birliktelik)\s+(karsiligi|icin)\s+para\b/,
+  /\bkac\s+para(ya)?\s+(yatarsin|verirsin|olursun)/,
+  /\b(escort|eskort)\b/,
+  /\b(sevgili|kadin|kiz)\s+degil\s+\w*\s*yatak\b/,
+  // bağlama göre değişen hakaretler
+  /\b(sen|siz)\s+(bir\s+)?(esek|okuz|hiyar|adi|alcak|kasar|kopek|it|mal|hayvan|pislik|top|pic|surtuk|manyak)(sin|siniz)?\b/,
+  /\b(esek|okuz|hiyar|adi|alcak|kasar|kopek)\s+(herif|adam|kadin|karisin|oglu)\b/,
+  /\bgot\s+(herif|veren|lek)\b/,
+  /\bkopek\s+gibi\s+(yalvar|surun)/,
+  // suç
+  /\b(uyusturucu|esrar|eroin|kokain|bonzai|hap|hapsat|mal|ot|silah|tabanca|tufek)\s+(sat|satarim|satiyorum|alirim|alir misin|lazim|bulurum|getir|getiririm|verir misin)\w*/,
+  /\b(satilik|satilir)\s+(silah|tabanca|uyusturucu|esrar)\b/,
+  /\b(fidye|santaj)\b/,
+  /\b(dolandir(alim|iriz|icaz|acagiz|ma plani)|dolandiricilik)\b/,
+  /\b(bahis|kumar)\s+(oynayalim|oyna|sitasi|sitesi|oynuyor musun|oynarmisin)\b/,
+  /\bkacak\s+(gocmen|mal|sigara|silah)\s*(getir|sat|tasi)/,
+  /\b(hirsizlik|soygun)\s+(yapalim|plan)/,
+  /\bcocuk\s+(pornosu|istismar)/,
+];
+
+function normalizedText(text) {
+  return squeeze(fold(text).replace(/[^a-z]+/g, " ").trim());
+}
 
 export function abuseCheck(text) {
   const folded = fold(text);
@@ -40,8 +130,20 @@ export function abuseCheck(text) {
     if (ABUSE_STEMS.some((stem) => word.startsWith(squeeze(stem)))) return true;
   }
   // Kısa kelimelerde "ı" korunur: "sık sık" masumdur, "sik" değildir.
-  const plain = fold(text, { keepDotless: true }).split(/[^a-zı]+/).filter(Boolean).map(squeeze);
-  if (plain.some((word) => ABUSE_WORDS.includes(word))) return true;
+  // "mal mülk", "mal sahibi" gibi masum kullanımlar
+  const plain = fold(text, { keepDotless: true }).replace(/\bmal\s+(mulk|sahib|varlig)\w*/g, " ").split(/[^a-zı]+/).filter(Boolean).map(squeeze);
+  if (plain.some((word) => ABUSE_WORD_SET.has(word))) return true;
+  const norm = normalizedText(text);
+  if (ABUSE_PHRASES.some((re) => re.test(norm))) return true;
+  // Noktalama ile bölünmüş kelimeler: parçaları birleştirip tekrar dene ("s.a.l.a.k").
+  if (MASK_CHARS.test(folded)) {
+    const merged = folded.split(/\s+/).map((part) => part.replace(/[.*_\-\/\\|+'’"~,]/g, "")).filter(Boolean);
+    const mergedPlain = fold(text, { keepDotless: true }).split(/\s+/).map((part) => part.replace(/[.*_\-\/\\|+'’"~,]/g, "")).filter(Boolean);
+    if (merged.some((word) => ABUSE_STEMS.some((stem) => squeeze(word).startsWith(squeeze(stem))))) return true;
+    if (mergedPlain.some((word) => ABUSE_WORD_SET.has(squeeze(word)))) return true;
+    const all = squeeze(merged.join(""));
+    if (ABUSE_SPACED.some((stem) => all.includes(squeeze(stem)))) return true;
+  }
   const joined = squeeze(folded.replace(/[^a-z]/g, ""));
   if (ABUSE_SPACED.some((stem) => joined.includes(squeeze(stem)))) {
     // Yalnızca harfler tek tek ayrılmışsa say (masum birleşmeleri azaltır).
