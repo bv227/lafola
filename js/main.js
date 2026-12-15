@@ -41,14 +41,15 @@ import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "
 import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=30";
 import { recordLoss, recordWin, scoreOf } from "./scores.js?v=30";
 import { playBox, stopBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=48";
-import { aiReply, checkMessage } from "./chat.js?v=54";
+import { aiReply, checkMessage } from "./chat.js?v=55";
 import {
   baglantiKaydi, birak, cikisYap, davetCevapla, davetGeriAl, davetGonder, dinle, emojiGonder, engelle, hataMetni,
   hesabiSil, kodGonder, koduOnayla, kutuAc, kutuBasliklari, mesajGonder, mesajlar, oturum, oturumDegisince,
   oyunDurumu, oyundanCik, oyunlarim, oyunSohbeti, pasGec, profilim, profilKaydet, sikayetEt, soruCevapla,
   sunucuHazir, sureDoldu, tahminGonder, turBilgisi, turTahminleri,
   VAPID_PUBLIC, bildirimKaydet, ayarlariKaydet, sohbetinOyunu,
-} from "./sunucu.js?v=54";
+  rumuzDurumu, oncekiRumuzlar, nickTarih,
+} from "./sunucu.js?v=55";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=30";
 import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=30";
 
@@ -716,7 +717,7 @@ function activeRow(game) {
   return `<li class="g-row" data-testid="game-row">
     ${gameAvatar(game.title)}
     <div class="g-main">
-      <span class="nick-label ${yours ? "turn-off" : "turn-on"} g-nick">${esc(game.title)}</span>
+      <span class="nick-label ${yours ? "turn-off" : "turn-on"} g-nick">${esc(game.title)}${game.server ? olPrevHTML(game.rivalId, game.title) : ""}</span>
       <span class="g-status">${status}</span>
       ${boxMeta(game)}
       <span class="g-meta">${esc(kind + len)}${len ? " · " : ""}${esc(agoText(game.updatedAt))}</span>
@@ -739,7 +740,7 @@ function doneRow(game) {
   return `<li class="g-row" data-testid="done-row">
     ${gameAvatar(game.title)}
     <div class="g-main">
-      <span class="nick-label nick-other g-nick">${esc(game.title)}</span>
+      <span class="nick-label nick-other g-nick">${esc(game.title)}${game.server ? olPrevHTML(game.rivalId, game.title) : ""}</span>
       <span class="g-status">${status}</span>
       ${boxMeta(game)}
       <span class="g-meta">${esc(agoText(game.endedAt || game.updatedAt))} bitti${game.ai ? " · Yapay zekâ denemesi" : ""}</span>
@@ -757,7 +758,7 @@ function inviteRow(game) {
   return `<li class="g-row" data-testid="invite-row">
     ${gameAvatar(game.title)}
     <div class="g-main">
-      <span class="nick-label nick-other g-nick">${esc(game.title)}</span>
+      <span class="nick-label nick-other g-nick">${esc(game.title)}${game.server ? olPrevHTML(game.rivalId, game.title) : ""}</span>
       <span class="g-status">${incoming ? "Seni oyuna davet etti" : (game.server ? "Davet gönderildi · cevap bekleniyor" : "Davet gönderildi · bu denemede karşıya gitmez")}</span>
       <span class="g-meta">${game.server ? esc(olModeText(game.turnSeconds)) + " · " : ""}${esc(agoText(game.updatedAt))}</span>
       ${actions}
@@ -1188,6 +1189,7 @@ function colorSwatches() {
 
 function nickHTML() {
   const guest = state.profileSlot === 1;
+  const nickLock = !guest && olSignedIn() && ON.nickNext ? `<p class="fine nick-lock" data-testid="nick-lock">Rumuzunu 30 günde bir değiştirebilirsin. Sonraki değişiklik: ${esc(nickTarih(String(ON.nickNext).slice(0, 10)))}.</p>` : "";
   return `<section class="screen" data-testid="nick">
     <p class="eyebrow">${guest ? "Oyuncu 2" : "Rumuz"}</p>
     <h1>Rumuzunu seç</h1>
@@ -1199,6 +1201,7 @@ function nickHTML() {
           <input id="nick" type="text" maxlength="15" autocomplete="off" value="${esc(state.draftNick || "")}">
         </div>
       </div>
+      ${nickLock}
       <p id="form-notice" class="notice" role="status">${esc(state.notice)}</p>
       <button type="submit" class="btn">Devam</button>
     </form>
@@ -1328,7 +1331,7 @@ function playerChip(index) {
   if (!player) return "";
   return `<div class="nick-row ${index === 0 ? "nick-self" : "nick-other"} ${state.turn === index ? "turn-on" : "turn-off"}">
     <span class="nick-wrap">
-      <button type="button" class="nick" data-action="open-traits" data-who="${index}"${colorAttr(player)}>${esc(shownName(player))}</button>
+      <button type="button" class="nick" data-action="open-traits" data-who="${index}"${colorAttr(player)}>${esc(shownName(player))}${index === 1 && state.mode === "online" && player.prevNick ? `<small class="nick-prev nick-prev-chip" data-testid="nick-prev">eski: ${esc(player.prevNick)}</small>` : ""}</button>
     </span>
   </div>`;
 }
@@ -1380,7 +1383,7 @@ function traitColumnHTML() {
         <i class="mark" aria-hidden="true">${open ? "✓" : ""}</i>${body}
       </button>`;
     }).join("");
-    return `<div class="trait-group"><h3 class="nick-label ${index === 0 ? "nick-self" : "nick-other"} ${state.turn === index ? "turn-on" : "turn-off"}">${esc(shownName(player))}</h3><div class="trait-list">${rows}</div></div>`;
+    return `<div class="trait-group"><h3 class="nick-label ${index === 0 ? "nick-self" : "nick-other"} ${state.turn === index ? "turn-on" : "turn-off"}">${esc(shownName(player))}${index === 1 && state.mode === "online" && player.prevNick ? `<small class="nick-prev" data-testid="nick-prev"> (eski: ${esc(player.prevNick)})</small>` : ""}</h3><div class="trait-list">${rows}</div></div>`;
   }).join("");
   return `<aside class="trait-col" data-testid="trait-col" aria-label="Kutular">${groups}</aside>`;
 }
@@ -1676,7 +1679,7 @@ function personCard(index) {
   return `<article class="card person-card">
     <div class="person-head">
       <span class="avatar ${index === 0 ? "me" : "them"}">${esc(initial)}</span>
-      <h2>${esc(aboutWhom(player.label))}</h2>
+      <h2>${esc(aboutWhom(player.label))}${index === 1 && state.mode === "online" && player.prevNick ? `<small class="nick-prev" data-testid="nick-prev"> (eski: ${esc(player.prevNick)})</small>` : ""}</h2>
     </div>
     ${openedList(player)}
   </article>`;
@@ -1984,7 +1987,7 @@ function chatHTML() {
     <header class="chat-head">
       <button type="button" class="icon-btn" data-action="chat-close" aria-label="Sohbeti kapat">×</button>
       <div class="chat-title">
-        <h1 class="chat-nick">${esc(shownName(rival))}</h1>
+        <h1 class="chat-nick">${esc(shownName(rival))}${state.mode === "online" && rival?.prevNick ? `<small class="nick-prev" data-testid="nick-prev"> (eski: ${esc(rival.prevNick)})</small>` : ""}</h1>
         ${ai ? `<p class="ai-flag">Yapay zekâ · gerçek kişi değil</p>` : ""}
       </div>
       <button type="button" class="icon-btn" data-action="chat-menu" aria-label="Seçenekler" aria-expanded="${chat.menu}">⋯</button>
@@ -2927,14 +2930,14 @@ function onSaveProfile(event) {
   const notice = document.getElementById("form-notice");
   const nick = checkNick(state.draftNick, nickTakenList());
   if (nick.error) {
-    state.notice = nick.error;
+    state.notice = nick.error === "Bu rumuz alınmış, başka bir tane dene." && olSignedIn() ? "Bu rumuz kullanılamaz." : nick.error;
     state.screen = "nick";
     render();
     return;
   }
   const result = normalizeProfile(draft);
   if (result.error) {
-    state.notice = result.error;
+    state.notice = result.error === "Bu rumuz alınmış, başka bir tane dene." && olSignedIn() ? "Bu rumuz kullanılamaz." : result.error;
     if (notice) notice.textContent = result.error;
     return;
   }
@@ -2966,7 +2969,15 @@ function onSaveProfile(event) {
   render();
 }
 
+async function olLoadNickStatus() {
+  if (!olSignedIn()) { ON.nickNext = null; return; }
+  const st = await rumuzDurumu();
+  ON.nickNext = st?.nextAt || null;
+  if (state.screen === "nick") render();
+}
+
 function onEditProfile() {
+  olLoadNickStatus();
   state.profileReturn = state.screen === "home" || !state.mode ? "home" : "length";
   state.profileSlot = "saved";
   openDraft(loadProfile());
@@ -3082,7 +3093,7 @@ function onNickSubmit(event) {
   state.draftNick = value.trim();
   const result = checkNick(state.draftNick, nickTakenList());
   if (result.error) {
-    state.notice = result.error;
+    state.notice = result.error === "Bu rumuz alınmış, başka bir tane dene." && olSignedIn() ? "Bu rumuz kullanılamaz." : result.error;
     render();
     return;
   }
@@ -3439,7 +3450,7 @@ app.addEventListener("click", (event) => {
   const el = event.target.closest("[data-action]");
   if (!el || !app.contains(el)) return;
   const action = el.dataset.action;
-  if (state.confirmQuit && action !== "quit-yes" && action !== "quit-no") return;
+  if (state.confirmQuit && action !== "quit-yes" && action !== "quit-no" && action !== "ol-away" && action !== "ol-leave") return;
   if (action === "key") onKeyAction(el.dataset.key);
   else if (action === "pass-guess") onPassGuess();
   else if (action === "clear-row") clearRow();
@@ -3970,6 +3981,7 @@ async function olLoadGames() {
   const prevGames = ON.gamesAt ? new Map(ON.games.map((game) => [game.id, game])) : null;
   try {
     ON.games = await oyunlarim(ON.uid);
+    await olLoadPrevNicks();
     if (prevGames) olDiffGames(prevGames);
     olAppBadge();
     ON.gamesAt = Date.now();
@@ -4003,10 +4015,26 @@ function olMyTurn(rec) {
   return rec.round?.current_turn_user === ON.uid;
 }
 
+// v55: rakip son 30 günde rumuz değiştirdiyse eski rumuzu küçük ve soluk gösterilir.
+function olPrevNick(userId, currentNick) {
+  const prev = userId && ON.prevNicks ? ON.prevNicks[userId] : null;
+  if (!prev || !currentNick) return "";
+  if (prev.toLocaleLowerCase("tr-TR") === String(currentNick).toLocaleLowerCase("tr-TR")) return "";
+  return prev;
+}
+function olPrevHTML(userId, currentNick) {
+  const prev = olPrevNick(userId, currentNick);
+  return prev ? ` <small class="nick-prev" data-testid="nick-prev">(eski: ${esc(prev)})</small>` : "";
+}
+async function olLoadPrevNicks() {
+  if (!olSignedIn()) return;
+  ON.prevNicks = await oncekiRumuzlar();
+}
+
 function olRecords() {
   if (!olSignedIn()) return [];
   return ON.games.map((rec) => {
-    const base = { id: "srv:" + rec.id, server: true, title: rec.rivalNick, length: rec.length, updatedAt: rec.updatedAt, req: rec.req, turnSeconds: rec.turnSeconds || 60 };
+    const base = { id: "srv:" + rec.id, server: true, title: rec.rivalNick, rivalId: rec.rivalId, length: rec.length, updatedAt: rec.updatedAt, req: rec.req, turnSeconds: rec.turnSeconds || 60 };
     if (rec.status === "invite") {
       const incoming = rec.invite?.to_user === ON.uid;
       if (rec.invite?.status !== "pending" || Date.parse(rec.invite.expires_at) < Date.now()) return null;
@@ -4071,6 +4099,7 @@ async function olOpenGame(id) {
   sessionStorage.setItem(OL_ACTIVE_KEY, id);
   state.mode = "online";
   state.gameId = "srv:" + id;
+  olLoadPrevNicks().then(() => { if (G && state.mode === "online" && G.gs) { state.players = olBuildPlayers(G.gs); render(); } }).catch(() => {});
   state.players = [];
   state.guesses = [];
   state.secret = "";
@@ -4188,6 +4217,7 @@ function olBuildPlayers(gs) {
   me.fullProfile = me.profile;
   rival.fullProfile = rival.profile;
   rival.userId = rivalRow?.user_id || null;
+  rival.prevNick = olPrevNick(rivalRow?.user_id, rivalRow?.nick);
   rival.left = Boolean(rivalRow?.left);
   return [me, rival];
 }
@@ -5149,7 +5179,7 @@ function olPushNote() {
 async function olSwInit() {
   if (!("serviceWorker" in navigator)) return;
   try {
-    olSwReg = await navigator.serviceWorker.register("sw.js?v=54", { scope: "./" });
+    olSwReg = await navigator.serviceWorker.register("sw.js?v=55", { scope: "./" });
   } catch {
     olSwReg = null;
   }

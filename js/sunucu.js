@@ -1,6 +1,6 @@
 // Laf Olur sunucu bağlantısı (Supabase). Burada yalnızca proje adresi ve herkese açık (anon/publishable) anahtar durur.
 // service_role anahtarı ya da veritabanı şifresi ASLA buraya yazılmaz.
-import { createClient } from "./vendor/supabase.js?v=54";
+import { createClient } from "./vendor/supabase.js?v=55";
 
 const CANLI = {
   url: "https://vyfagoanejgvmtdpapfk.supabase.co",
@@ -64,6 +64,7 @@ const HATA = {
   message_too_long: "Mesaj çok uzun.",
   nick_taken: "Bu rumuz alınmış. Başka bir rumuz seç.",
   nick_not_allowed: "Bu rumuz kullanılamaz.",
+  nick_reserved: "Bu rumuz alınmış. Başka bir rumuz seç.",
   nick_too_short: "Rumuz en az 3 harf olmalı.",
   under_18: "Oyuna yalnızca 18 yaşından büyükler katılabilir.",
   invalid_birth_date: "Doğum tarihini kontrol et.",
@@ -75,6 +76,11 @@ export function hataMetni(error) {
   const raw = String(error.message || error.msg || error.error_description || error || "");
   const code = String(error.code || "");
   if (/rate_limited/.test(raw) || error.status === 429 || code === "over_email_send_rate_limit") return "Çok hızlı denedin. Biraz bekleyip yeniden dene.";
+  const lim = raw.match(/nick_change_limited:(\d{4})-(\d{2})-(\d{2})/);
+  if (lim) return "Rumuzunu 30 günde bir değiştirebilirsin. Sonraki değişiklik: " + nickTarih(lim[1] + "-" + lim[2] + "-" + lim[3]) + ".";
+  if (/nick_change_limited/.test(raw)) return "Rumuzunu 30 günde bir değiştirebilirsin.";
+  if (/nick_reserved/.test(raw)) return HATA.nick_reserved;
+  if (/nick_not_allowed/.test(raw)) return HATA.nick_not_allowed;
   if (/profiles_nick_key_uq|nick_taken/.test(raw)) return HATA.nick_taken;
   for (const key of Object.keys(HATA)) if (raw.includes(key)) return HATA[key];
   if (/otp_expired|invalid|expired/i.test(raw) || code === "otp_expired") return "Kod yanlış ya da süresi doldu. Yeni kod iste.";
@@ -347,4 +353,29 @@ export async function sohbetinOyunu(chatId) {
   if (error) throw error;
   const m = Array.isArray(data?.meetings) ? data.meetings[0] : data?.meetings;
   return m?.game_id || null;
+}
+
+// ---------- v55: rumuz değişikliği ----------
+const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+// "2027-01-14" -> "14 Ocak 2027" (tarih İstanbul gününe göre sunucudan gelir)
+export function nickTarih(iso) {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return "";
+  return Number(m[3]) + " " + AYLAR[Number(m[2]) - 1] + " " + m[1];
+}
+// 0015 yoksa (fonksiyon bulunamaz) null döner: istemci eski gibi çalışır.
+export async function rumuzDurumu() {
+  try {
+    const rows = await rpc("my_nick_status");
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    return row ? { changedAt: row.nick_changed_at, nextAt: row.next_change_at } : null;
+  } catch { return null; }
+}
+export async function oncekiRumuzlar() {
+  try {
+    const rows = await rpc("previous_nicks");
+    const map = {};
+    for (const r of rows || []) if (r && r.user_id && r.previous_nick) map[r.user_id] = r.previous_nick;
+    return map;
+  } catch { return {}; }
 }

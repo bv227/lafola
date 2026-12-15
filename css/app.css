@@ -2462,3 +2462,8 @@ html.kb-open #app { height: var(--vvh); min-height: 0; overflow: hidden; }
 html.kb-open .screen { height: var(--vvh); max-height: var(--vvh); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 10px; padding-bottom: 10px; }
 html.kb-open .chat-screen { overflow: hidden; }
 html.kb-open .chat-list { min-height: 0; }
+
+/* v55: eski rumuz (küçük, soluk) ve rumuz kilidi notu */
+.nick-prev { font-size: 0.72em; font-weight: 600; color: #6b7a90; white-space: nowrap; }
+.nick-prev-chip { display: block; font-size: 0.62rem; line-height: 1.1; text-align: center; }
+.nick-lock { margin: 6px 0 0; }
