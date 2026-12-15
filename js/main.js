@@ -48,7 +48,7 @@ import {
   oyunDurumu, oyundanCik, oyunlarim, oyunSohbeti, pasGec, profilim, profilKaydet, sikayetEt, soruCevapla,
   sunucuHazir, sureDoldu, tahminGonder, turBilgisi, turTahminleri,
   VAPID_PUBLIC, bildirimKaydet, ayarlariKaydet, sohbetinOyunu,
-} from "./sunucu.js?v=51";
+} from "./sunucu.js?v=52";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=30";
 import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=30";
 
@@ -505,7 +505,7 @@ function tutorialHTML() {
     <button type="button" class="btn" data-action="tutorial-next">${last ? "Başla" : "İleri"}</button>
     <div class="nav-row">
       <button type="button" class="text-btn" data-action="back">Geri</button>
-      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+      <button type="button" class="icon-btn home-btn" data-action="home-icon" data-testid="home-btn" aria-label="Ana sayfa" title="Ana sayfa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 11.2 12 3.6l9 7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 9.6V20h4.6v-5.4h3.6V20h4.6V9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
   </section>`;
 }
@@ -563,7 +563,10 @@ function aiLevelHTML() {
     <h1>Yapay zekâ</h1>
     <p>Bir seviye seç. Seçimin hatırlanır.</p>
     ${buttons}
-    <button type="button" class="text-btn" data-action="back">Geri</button>
+    <div class="nav-row">
+      <button type="button" class="text-btn" data-action="back">Geri</button>
+      <button type="button" class="icon-btn home-btn" data-action="home-icon" data-testid="home-btn" aria-label="Ana sayfa" title="Ana sayfa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 11.2 12 3.6l9 7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 9.6V20h4.6v-5.4h3.6V20h4.6V9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
   </section>`;
 }
 
@@ -590,7 +593,10 @@ function newGameHTML() {
       <span class="mode-title">Aynı telefonda oyna</span>
       <span class="mode-sub">İki kişi bu telefonda sıra sıra oynar. İki telefon bağlanmaz.</span>
     </button>
-    <button type="button" class="text-btn" data-action="back">Geri</button>
+    <div class="nav-row">
+      <button type="button" class="text-btn" data-action="back">Geri</button>
+      <button type="button" class="icon-btn home-btn" data-action="home-icon" data-testid="home-btn" aria-label="Ana sayfa" title="Ana sayfa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 11.2 12 3.6l9 7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 9.6V20h4.6v-5.4h3.6V20h4.6V9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
   </section>`;
 }
 
@@ -984,7 +990,10 @@ function inviteHTML() {
       <button type="submit" class="btn" data-testid="invite-send">Davet et</button>
     </form>
     <button type="button" class="btn peach" data-action="open-games" data-testid="invite-games">Oyunlar</button>
-    <button type="button" class="text-btn" data-action="back">Geri</button>
+    <div class="nav-row">
+      <button type="button" class="text-btn" data-action="back">Geri</button>
+      <button type="button" class="icon-btn home-btn" data-action="home-icon" data-testid="home-btn" aria-label="Ana sayfa" title="Ana sayfa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 11.2 12 3.6l9 7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 9.6V20h4.6v-5.4h3.6V20h4.6V9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
   </section>`;
 }
 
@@ -999,7 +1008,7 @@ function soonHTML() {
     <button type="button" class="btn" data-action="pick-mode" data-mode="ai">Yapay zekâya karşı</button>
     <div class="nav-row">
       <button type="button" class="text-btn" data-action="back">Geri</button>
-      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+      <button type="button" class="icon-btn home-btn" data-action="home-icon" data-testid="home-btn" aria-label="Ana sayfa" title="Ana sayfa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 11.2 12 3.6l9 7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 9.6V20h4.6v-5.4h3.6V20h4.6V9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
   </section>`;
 }
@@ -1012,7 +1021,7 @@ function rulesHTML() {
     ${colorHelpHTML()}
     <div class="nav-row">
       <button type="button" class="text-btn" data-action="back">Geri</button>
-      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+      <button type="button" class="icon-btn home-btn" data-action="home-icon" data-testid="home-btn" aria-label="Ana sayfa" title="Ana sayfa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 11.2 12 3.6l9 7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 9.6V20h4.6v-5.4h3.6V20h4.6V9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
   </section>`;
 }
@@ -1044,7 +1053,7 @@ function settingsHTML() {
     </div>
     <div class="nav-row">
       <button type="button" class="text-btn" data-action="back">Geri</button>
-      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+      <button type="button" class="icon-btn home-btn" data-action="home-icon" data-testid="home-btn" aria-label="Ana sayfa" title="Ana sayfa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 11.2 12 3.6l9 7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 9.6V20h4.6v-5.4h3.6V20h4.6V9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
   </section>`;
 }
@@ -1063,7 +1072,7 @@ function passwordHTML() {
     </form>
     <div class="nav-row">
       <button type="button" class="text-btn" data-action="back">Geri</button>
-      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+      <button type="button" class="icon-btn home-btn" data-action="home-icon" data-testid="home-btn" aria-label="Ana sayfa" title="Ana sayfa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 11.2 12 3.6l9 7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 9.6V20h4.6v-5.4h3.6V20h4.6V9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
   </section>`;
 }
@@ -1080,7 +1089,7 @@ function contactHTML() {
     </form>
     <div class="nav-row">
       <button type="button" class="text-btn" data-action="back">Geri</button>
-      <button type="button" class="text-btn" data-action="home">Ana sayfa</button>
+      <button type="button" class="icon-btn home-btn" data-action="home-icon" data-testid="home-btn" aria-label="Ana sayfa" title="Ana sayfa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 11.2 12 3.6l9 7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 9.6V20h4.6v-5.4h3.6V20h4.6V9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
   </section>`;
 }
@@ -1155,7 +1164,10 @@ function codeHTML() {
       <button type="submit" class="btn" data-testid="verify-code">Onayla</button>
     </form>
     <button type="button" class="text-btn" data-action="resend-code" data-testid="resend-code">Kodu yeniden gönder</button>
-    <button type="button" class="text-btn" data-action="signup-back">Geri</button>
+    <div class="nav-row">
+      <button type="button" class="text-btn" data-action="signup-back">Geri</button>
+      <button type="button" class="icon-btn home-btn" data-action="home-icon" data-testid="home-btn" aria-label="Ana sayfa" title="Ana sayfa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 11.2 12 3.6l9 7.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 9.6V20h4.6v-5.4h3.6V20h4.6V9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
   </section>`;
 }
 
@@ -1265,12 +1277,11 @@ function gameHTML() {
   const boardRows = state.guesses.length + (typing ? 1 : 0);
   return `<section class="screen screen-game kb-bottom-mode" data-testid="game">
     <header class="playbar">
-      ${state.turnHint ? `<p class="turn-toast" role="status">${esc(state.turnHint)}</p>` : ""}
       <div class="play-people">
         ${playerChip(0)}
         ${playerChip(1)}
       </div>
-      <div class="play-mid" aria-live="polite">${emojiBubblesHTML() || (state.mode === "online" && G?.gs?.game ? `<span class="play-mode" data-testid="play-mode">${esc(olModeShort(G.gs.game.turn_seconds))}</span>` : "")}</div>
+      <div class="play-mid" aria-live="polite">${state.turnHint ? `<p class="turn-toast" role="status">${esc(state.turnHint)}</p>` : ""}${emojiBubblesHTML() || (state.mode === "online" && G?.gs?.game ? `<span class="play-mode" data-testid="play-mode">${esc(olModeShort(G.gs.game.turn_seconds))}</span>` : "")}</div>
       <div class="play-tools">
         <span class="guess-count">${left}/${state.budget}</span>
         <strong id="timer" class="timer ${low ? "low" : ""}" ${state.mode === "online" ? `title="${esc(olModeText(G?.gs?.game?.turn_seconds))}"` : ""}>${olTimerText(seconds)}</strong>
@@ -3416,6 +3427,10 @@ app.addEventListener("click", (event) => {
   else if (action === "emoji") onEmoji(el.dataset.emoji);
   else if (action === "mode") onMode(el.dataset.mode);
   else if (action === "home") goHomeNav();
+  else if (action === "home-icon") {
+    if (["game", "boxes", "reveal", "round", "question", "solve", "continue", "pass"].includes(state.screen) && state.mode) { state.confirmQuit = true; render(); }
+    else goHomeNav();
+  }
   else if (action === "back" || action === "close-menu") goBack();
   else if (action === "signup-apple") mockProvider("apple");
   else if (action === "signup-google") mockProvider("google");
@@ -5097,7 +5112,7 @@ function olPushNote() {
 async function olSwInit() {
   if (!("serviceWorker" in navigator)) return;
   try {
-    olSwReg = await navigator.serviceWorker.register("sw.js?v=51", { scope: "./" });
+    olSwReg = await navigator.serviceWorker.register("sw.js?v=52", { scope: "./" });
   } catch {
     olSwReg = null;
   }

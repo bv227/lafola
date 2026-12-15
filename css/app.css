@@ -2429,3 +2429,15 @@ h3.nick-label.turn-off {
 .play-mode { font-size: 0.68rem; font-weight: 800; color: #2f5d8c; white-space: nowrap; letter-spacing: 0.01em; }
 .mode-seg button { font-size: 0.86rem; line-height: 1.15; padding: 6px 4px; }
 
+
+/* v52: "Sıra sende" / "Sıra rakipte" ipucu üst çubuğun ortasında, mod etiketinin yerinde durur.
+   İpucu görünürken (~2 sn) mod etiketi gizlenir; ipucu kaybolunca etiket geri gelir. Sayaç, süre ve tahtayla çakışmaz. */
+.play-mid { position: relative; }
+.play-mid .turn-toast { top: 50%; transform: translate(-50%, -50%); }
+.play-mid:has(.turn-toast) > :not(.turn-toast) { visibility: hidden; }
+.play-mid .turn-toast { white-space: nowrap; }
+
+/* v52: Geri düğmesinin yanında ev simgeli "Ana sayfa" düğmesi (lacivert, beyaz simge). */
+.nav-row { align-items: center; }
+.nav-row > .home-btn { width: 44px; height: 44px; min-width: 44px; margin-top: 0; flex: 0 0 auto; }
+.home-btn svg { display: block; }
