@@ -2467,21 +2467,3 @@ html.kb-open .chat-list { min-height: 0; }
 .nick-prev { font-size: 0.72em; font-weight: 600; color: #6b7a90; white-space: nowrap; }
 .nick-prev-chip { display: block; font-size: 0.62rem; line-height: 1.1; text-align: center; }
 .nick-lock { margin: 6px 0 0; }
-
-/* v57: iOS 26+ ana ekran uygulamasinda sistem ust kenara yumusak bir gecis/bulaniklik ciziyor
-   (sayfada gradyan yok; WebKit'te ust satirlar zaten duz #f4f7fb). iOS, ust kenarin 4 px altinda
-   arka plani olan sabit (fixed) ve sayfa genisliginde bir kutu bulursa bu cizimi yapmiyor.
-   Serit tum ekranlarin ve pencerelerin ustunde durur, opak #f4f7fb, dokunuslari gecirir.
-   Yukseklik yalniz guvenli alan kadar; icerik zaten guvenli alanin altinda baslar. */
-.edge-strip {
-  display: block;
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: env(safe-area-inset-top, 0px);
-  background: #f4f7fb;
-  opacity: 1;
-  z-index: 2147483000;
-  pointer-events: none;
-}

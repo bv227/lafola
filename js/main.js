@@ -40,8 +40,8 @@ import { aiProfile, canonicalLooking, fieldLabel, LOOKING, MESLEK_OPTIONS, trait
 import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "./colors.js?v=30";
 import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=30";
 import { recordLoss, recordWin, scoreOf } from "./scores.js?v=30";
-import { playBox, stopBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=57";
-import { aiReply, checkMessage } from "./chat.js?v=57";
+import { playBox, stopBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=58";
+import { aiReply, checkMessage } from "./chat.js?v=58";
 import {
   baglantiKaydi, birak, cikisYap, davetCevapla, davetGeriAl, davetGonder, dinle, emojiGonder, engelle, hataMetni,
   hesabiSil, kodGonder, koduOnayla, kutuAc, kutuBasliklari, mesajGonder, mesajlar, oturum, oturumDegisince,
@@ -49,7 +49,7 @@ import {
   sunucuHazir, sureDoldu, tahminGonder, turBilgisi, turTahminleri,
   VAPID_PUBLIC, bildirimKaydet, ayarlariKaydet, sohbetinOyunu,
   rumuzDurumu, oncekiRumuzlar, nickTarih,
-} from "./sunucu.js?v=57";
+} from "./sunucu.js?v=58";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=30";
 import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=30";
 
@@ -5179,7 +5179,7 @@ function olPushNote() {
 async function olSwInit() {
   if (!("serviceWorker" in navigator)) return;
   try {
-    olSwReg = await navigator.serviceWorker.register("sw.js?v=57", { scope: "./" });
+    olSwReg = await navigator.serviceWorker.register("sw.js?v=58", { scope: "./" });
   } catch {
     olSwReg = null;
   }
