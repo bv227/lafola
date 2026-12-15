@@ -48,7 +48,7 @@ import {
   oyunDurumu, oyundanCik, oyunlarim, oyunSohbeti, pasGec, profilim, profilKaydet, sikayetEt, soruCevapla,
   sunucuHazir, sureDoldu, tahminGonder, turBilgisi, turTahminleri,
   VAPID_PUBLIC, bildirimKaydet, ayarlariKaydet, sohbetinOyunu,
-} from "./sunucu.js?v=52";
+} from "./sunucu.js?v=53";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=30";
 import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=30";
 
@@ -1136,7 +1136,11 @@ function matchingHTML() {
 }
 
 function signupHTML() {
+  const friendNote = ON.pendingAuth && ON.pendingAuth.type !== "settings"
+    ? `<p class="friend-note" data-testid="friend-note">Arkadaşlarınla oynamak için e-postanla giriş yap</p>`
+    : "";
   return `<section class="screen" data-testid="signup">
+    ${friendNote}
     <p class="eyebrow">Hesap</p>
     <h1>Hesap aç</h1>
     <p>Gerçek kişiyle oynamak için hesap gerekir. E-postana 6 haneli bir giriş kodu göndereceğiz. Şifre yok.</p>
@@ -3579,6 +3583,10 @@ app.addEventListener("click", (event) => {
   } else if (action === "pick-mode") {
     const mode = el.dataset.mode;
     state.notice = "";
+    if ((mode === "random" || mode === "invite") && !olSignedIn()) {
+      olNeedAuth({ type: mode });
+      return;
+    }
     if ((mode === "random" || mode === "invite") && !loadShareConsent()) {
       askShareConsent({ type: mode === "invite" ? "invite" : "random" });
       return;
@@ -3597,6 +3605,9 @@ app.addEventListener("click", (event) => {
       state.notice = "";
       state.screen = "invite";
       render();
+    } else if (mode === "fast" && !olSignedIn()) {
+      olNeedAuth({ type: "fast" });
+      return;
     } else if (mode === "random" || mode === "fast") {
       state.mode = mode;
       state.screen = "length";
@@ -3610,6 +3621,10 @@ app.addEventListener("click", (event) => {
     const game = loadGames().find((item) => item.id === el.dataset.id);
     if (String(el.dataset.id).startsWith("srv:")) {
       olOpenGame(String(el.dataset.id).slice(4));
+      return;
+    }
+    if (game?.mode === "invite" && !olSignedIn()) {
+      olNeedAuth({ type: "games" });
       return;
     }
     if (game?.mode === "invite" && !loadShareConsent()) {
@@ -4743,6 +4758,13 @@ function olGoAfter(type) {
     render();
     return;
   }
+  if (type === "random" || type === "fast") {
+    state.pendingMode = type;
+    state.mode = type;
+    state.screen = "length";
+    render();
+    return;
+  }
   state.pendingMode = "invite";
   state.screen = "invite";
   render();
@@ -5112,7 +5134,7 @@ function olPushNote() {
 async function olSwInit() {
   if (!("serviceWorker" in navigator)) return;
   try {
-    olSwReg = await navigator.serviceWorker.register("sw.js?v=52", { scope: "./" });
+    olSwReg = await navigator.serviceWorker.register("sw.js?v=53", { scope: "./" });
   } catch {
     olSwReg = null;
   }

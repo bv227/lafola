@@ -2441,3 +2441,16 @@ h3.nick-label.turn-off {
 .nav-row { align-items: center; }
 .nav-row > .home-btn { width: 44px; height: 44px; min-width: 44px; margin-top: 0; flex: 0 0 auto; }
 .home-btn svg { display: block; }
+
+/* v53: giriş ekranının üstündeki tek satır (lacivert). */
+.friend-note { margin: 0 0 10px; padding: 10px 14px; border-radius: 14px; background: #e7edf3; color: #1b2a4a; font-weight: 800; }
+
+/* v53: iOS 26 ana ekran uygulamasında durum çubuğunun altındaki bulanık şerit üst çubuğu kapatmasın.
+   Üst boşluk = güvenli alan + ek boşluk. Oyun ekranında tahta ve klavye yine sığar (dvh yüksekliği sabit, taşma gizli). */
+html.in-game .screen-game,
+.screen-game { padding-top: calc(env(safe-area-inset-top, 0px) + 14px); }
+.screen { padding-top: calc(env(safe-area-inset-top, 0px) + 22px); }
+.games-screen { padding-top: calc(env(safe-area-inset-top, 0px) + 12px); }
+.chat-screen { padding-top: calc(env(safe-area-inset-top, 0px) + 12px); }
+.surprise { padding-top: calc(env(safe-area-inset-top, 0px) + 16px); }
+.ol-toast { top: calc(env(safe-area-inset-top, 0px) + 12px); }

@@ -1,6 +1,6 @@
 // Laf Olur sunucu bağlantısı (Supabase). Burada yalnızca proje adresi ve herkese açık (anon/publishable) anahtar durur.
 // service_role anahtarı ya da veritabanı şifresi ASLA buraya yazılmaz.
-import { createClient } from "./vendor/supabase.js?v=52";
+import { createClient } from "./vendor/supabase.js?v=53";
 
 const CANLI = {
   url: "https://vyfagoanejgvmtdpapfk.supabase.co",
