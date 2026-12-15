@@ -2417,3 +2417,15 @@ h3.nick-label.turn-off {
   line-height: 1;
 }
 .mini-box.labeled.surprise .box-name { color: var(--peach); }
+
+/* v51: uygulama içi bildirim şeridi ve süre modu (lacivert/beyaz; kırmızı-yeşil-sarı yok) */
+.ol-toast {
+  position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+  z-index: 1000; width: min(92vw, 370px); padding: 12px 16px; border: 0; border-radius: 16px;
+  background: #1B2A4A; color: #fff; font: inherit; font-weight: 800; font-size: 0.95rem; text-align: left;
+  box-shadow: 0 8px 24px rgba(27, 42, 74, 0.28); cursor: pointer;
+}
+.ol-toast[hidden] { display: none; }
+.play-mode { font-size: 0.68rem; font-weight: 800; color: #2f5d8c; white-space: nowrap; letter-spacing: 0.01em; }
+.mode-seg button { font-size: 0.86rem; line-height: 1.15; padding: 6px 4px; }
+

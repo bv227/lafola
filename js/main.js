@@ -1,6 +1,7 @@
 import { AI_LEVELS, aiLevelById, chooseAiGuess } from "./ai.js?v=30";
 import { COLOR_HELP, CONFIG, GAME_EMOJIS, HOME_LEAD } from "./config.js?v=30";
 import {
+  blankPlayer,
   closedBoxIndexes,
   checkNick,
   commitGuess,
@@ -41,6 +42,13 @@ import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=30";
 import { recordLoss, recordWin, scoreOf } from "./scores.js?v=30";
 import { playBox, stopBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=48";
 import { aiReply, checkMessage } from "./chat.js?v=50";
+import {
+  baglantiKaydi, birak, cikisYap, davetCevapla, davetGeriAl, davetGonder, dinle, emojiGonder, engelle, hataMetni,
+  hesabiSil, kodGonder, koduOnayla, kutuAc, kutuBasliklari, mesajGonder, mesajlar, oturum, oturumDegisince,
+  oyunDurumu, oyundanCik, oyunlarim, oyunSohbeti, pasGec, profilim, profilKaydet, sikayetEt, soruCevapla,
+  sunucuHazir, sureDoldu, tahminGonder, turBilgisi, turTahminleri,
+  VAPID_PUBLIC, bildirimKaydet, ayarlariKaydet, sohbetinOyunu,
+} from "./sunucu.js?v=51";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=30";
 import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=30";
 
@@ -458,7 +466,8 @@ function screenBody() {
     case "solve": return solveHTML();
     case "round": return roundHTML();
     case "continue": return continueHTML();
-    case "question": return questionHTML();
+    case "question": return state.mode === "online" ? onlineQuestionHTML() : questionHTML();
+    case "owait": return onlineWaitHTML();
     case "chat": return chatHTML();
     case "stopped":
     case "ask":
@@ -508,7 +517,7 @@ function homeScoreLine() {
 }
 
 function homeHTML() {
-  const waiting = loadGames().some((game) => game.yourTurn && game.status === "open");
+  const waiting = [...olRecords(), ...loadGames()].some((game) => game.yourTurn && game.status === "open");
   return `<section class="screen" data-testid="home">
     <div class="home-top">
       <button type="button" class="icon-btn" data-action="menu" aria-label="Menü">☰</button>
@@ -524,7 +533,7 @@ function homeHTML() {
       <span class="mode-sub">Nasıl oynayacağını seç.</span>
     </button>
     <button type="button" class="mode mode-quiet" data-action="open-games" data-testid="my-games">
-      <span class="mode-title">Oyunlar ${waiting ? `<i class="badge">Sıra sende</i>` : ""}</span>
+      <span class="mode-title">Oyunlar ${waiting ? `<i class="badge" data-testid="games-badge">Sıra sende</i>` : (olBadgeCount() ? `<i class="badge" data-testid="games-badge">${olBadgeCount()} yeni</i>` : "")}</span>
       <span class="mode-sub">Aktif, biten oyunlar ve davetler.</span>
     </button>
     ${state.menuOpen ? menuHTML() : ""}
@@ -567,11 +576,11 @@ function newGameHTML() {
     </button>
     <button type="button" class="mode mode-quiet" data-action="pick-mode" data-mode="fast">
       <span class="mode-title">Hızlı oyun</span>
-      <span class="mode-sub">Canlı oyun. Her tahmin 30 saniye.</span>
+      <span class="mode-sub">Canlı oyun. Her tahmin 60 saniye.</span>
     </button>
     <button type="button" class="mode mode-quiet" data-action="pick-mode" data-mode="invite">
       <span class="mode-title">Rumuzla davet et</span>
-      <span class="mode-sub">Bir rumuz yaz. Davet bu denemede karşıya gitmez.</span>
+      <span class="mode-sub">Arkadaşının rumuzunu yaz. Davet ona gider, iki telefonda canlı oynarsınız.</span>
     </button>
     <button type="button" class="mode" data-action="pick-mode" data-mode="ai" data-testid="mode-ai">
       <span class="mode-title">Yapay zekâya karşı</span>
@@ -692,7 +701,7 @@ const PEOPLE_ICON = `<svg viewBox="0 0 64 48" width="96" height="72" aria-hidden
 function activeRow(game) {
   const yours = Boolean(game.yourTurn);
   const status = yours ? `<strong class="g-turn">Sıra sende</strong>` : `<span>Sıra rakipte</span>`;
-  const kind = game.ai ? "Yapay zekâ denemesi · " : (game.mode === "human" ? "Aynı telefon · " : "");
+  const kind = game.ai ? "Yapay zekâ denemesi · " : (game.mode === "human" ? "Aynı telefon · " : (game.server ? olModeShort(game.turnSeconds) + " · " : ""));
   const len = game.length ? `${game.length} harf` : "";
   return `<li class="g-row" data-testid="game-row">
     ${gameAvatar(game.title)}
@@ -710,10 +719,12 @@ function doneRow(game) {
   const blocked = Boolean(game.blocked) || (!game.ai && loadBlocks().includes(game.title));
   const status = blocked
     ? `<span class="g-pill g-pill-quiet">Engellendi</span>`
-    : game.matched ? `<span class="g-pill">Eşleştiniz</span>` : `<span class="g-pill g-pill-quiet">Eşleşme olmadı</span>`;
-  const chatBtn = game.matched && !blocked && game.snap
+    : game.matched ? `<span class="g-pill">Eşleştiniz</span>` : `<span class="g-pill g-pill-quiet">${game.server ? esc(olOutcomeText(game.outcome)) : "Eşleşme olmadı"}</span>`;
+  const chatBtn = game.matched && !blocked && (game.snap || game.server)
     ? `<button type="button" class="g-btn" data-action="saved-chat" data-id="${esc(game.id)}" aria-label="Sohbete dön" data-testid="saved-chat">${CHAT_ICON}</button>` : "";
-  const again = canRematch(game)
+  const again = game.server && !blocked
+    ? `<button type="button" class="g-link" data-action="ol-rematch" data-id="${esc(game.id)}" data-testid="saved-rematch">Tekrar oyna</button>`
+    : canRematch(game)
     ? `<button type="button" class="g-link" data-action="saved-rematch" data-id="${esc(game.id)}" data-testid="saved-rematch">Tekrar oyna</button>` : "";
   return `<li class="g-row" data-testid="done-row">
     ${gameAvatar(game.title)}
@@ -737,18 +748,19 @@ function inviteRow(game) {
     ${gameAvatar(game.title)}
     <div class="g-main">
       <span class="nick-label nick-other g-nick">${esc(game.title)}</span>
-      <span class="g-status">${incoming ? "Seni oyuna davet etti" : "Davet gönderildi · bu denemede karşıya gitmez"}</span>
-      <span class="g-meta">${esc(agoText(game.updatedAt))}</span>
+      <span class="g-status">${incoming ? "Seni oyuna davet etti" : (game.server ? "Davet gönderildi · cevap bekleniyor" : "Davet gönderildi · bu denemede karşıya gitmez")}</span>
+      <span class="g-meta">${game.server ? esc(olModeText(game.turnSeconds)) + " · " : ""}${esc(agoText(game.updatedAt))}</span>
       ${actions}
     </div>
   </li>`;
 }
 
 function gamesHTML() {
-  const games = loadGames();
+  const games = [...olRecords(), ...loadGames()];
   const invites = games.filter(inviteRecord);
   const active = games.filter((game) => game.status === "open" && !inviteRecord(game));
   const done = games.filter((game) => game.status === "done");
+  if ((state.gamesTab || "aktif") === "aktif" && !active.length && !state.gamesTabPicked && invites.some((game) => game.dir === "in")) state.gamesTab = "davet";
   const tab = state.gamesTab || "aktif";
   const tabBtn = (id, label, count) => `<button type="button" class="g-tab ${tab === id ? "on" : ""}" role="tab" aria-selected="${tab === id}" data-action="games-tab" data-tab="${id}" data-testid="tab-${id}">${label}${count ? ` <i class="g-count">${count}</i>` : ""}</button>`;
   let body = "";
@@ -780,7 +792,8 @@ function gamesHTML() {
     </div>
     ${note}
     <div class="g-body">${body}</div>
-    <p class="fine g-foot">Bu denemede oyunlar bu telefonda saklanır. Davet karşıya gitmez.</p>
+    ${olSignedIn() ? (ON.gamesErr ? `<p class="notice g-note">${esc(ON.gamesErr)}</p>` : "") : `<div class="g-empty"><p>Davetleri ve arkadaşlarınla oyunlarını görmek için giriş yap.</p><button type="button" class="btn" data-action="ol-login" data-testid="games-login">Giriş yap</button></div>`}
+    <p class="fine g-foot">${olSignedIn() ? "Arkadaşlarınla oyunların sunucuda durur. Yapay zekâ oyunları bu telefonda saklanır." : "Yapay zekâ oyunları bu telefonda saklanır."}</p>
   </section>`;
 }
 
@@ -957,20 +970,27 @@ function acceptInvite(id) {
 function inviteHTML() {
   return `<section class="screen" data-testid="invite">
     <h1>Rumuzla davet et</h1>
-    <p>Karşı tarafın rumuzunu yaz. Bu denemede davet gitmez.</p>
+    <p>Arkadaşının rumuzunu yaz. Davet ona gider. Kabul edince ikiniz de kendi telefonunuzda oynarsınız.</p>
+    <p class="fine">Senin rumuzun: <strong>${esc(ON.profile?.nick || loadProfile()?.nick || "")}</strong></p>
     <form id="invite-form">
       <label for="invite-nick">Rumuz</label>
       <input id="invite-nick" type="text" maxlength="15" autocomplete="off" value="${esc(state.draftInvite || "")}">
+      <p class="fine">Harf sayısı</p>
+      <div class="segment" role="group" aria-label="Harf sayısı">${[5, 6, 7, 8].map((n) => `<button type="button" class="len-btn ${(state.inviteLength || 5) === n ? "on" : ""}" data-action="invite-len" data-n="${n}" aria-pressed="${(state.inviteLength || 5) === n}">${n}</button>`).join("")}</div>
+      <p class="fine">Süre</p>
+      <div class="segment three mode-seg" role="group" aria-label="Süre">${OL_MODES.map(([sec, label]) => `<button type="button" class="${olInviteSeconds() === sec ? "on" : ""}" data-action="invite-mode" data-s="${sec}" data-testid="invite-mode-${sec}" aria-pressed="${olInviteSeconds() === sec}">${label}</button>`).join("")}</div>
+      <p class="fine" data-testid="invite-mode-help">${esc(olModeHelp(olInviteSeconds()))}</p>
       <p class="notice">${esc(state.notice)}</p>
-      <button type="submit" class="btn">Davet et</button>
+      <button type="submit" class="btn" data-testid="invite-send">Davet et</button>
     </form>
+    <button type="button" class="btn peach" data-action="open-games" data-testid="invite-games">Oyunlar</button>
     <button type="button" class="text-btn" data-action="back">Geri</button>
   </section>`;
 }
 
 function soonHTML() {
   const text = state.pendingMode === "fast"
-    ? "Hızlı oyun yakında. Canlı oyunda her tahmin 30 saniye sürer."
+    ? "Hızlı oyun yakında. Canlı oyunda her tahmin 60 saniye sürer."
     : "Rastgele eşleşme yakında. Rahat modda hamle süresi 24 saat ya da 12 saat olur.";
   return `<section class="screen" data-testid="soon">
     <h1>Yakında</h1>
@@ -1012,13 +1032,15 @@ function settingsHTML() {
     <label class="check"><input type="checkbox" data-action="set-chat" data-chat="random" ${settings.chatRandom ? "checked" : ""}><span>Rastgele oyunlarda sohbet</span></label>
     <label class="check"><input type="checkbox" data-action="set-chat" data-chat="invite" ${settings.chatInvite ? "checked" : ""}><span>Davet oyunlarında sohbet</span></label>
     <p class="fine">Sohbet oyun sırasında kapalı kalır. Yalnızca emoji gider. Bu anahtarlar ilerisi içindir.</p>
+    ${olSignedIn() ? `<label class="check"><input type="checkbox" data-action="set-push" data-testid="set-push" ${olPushChecked() ? "checked" : ""}><span>Bildirimler</span></label>
+    <p class="fine">Sıra sana geldiğinde, davet geldiğinde, davetin kabul edildiğinde ve yeni mesajda haber verir. ${esc(olPushNote())}</p>` : ""}
     <div class="card">
       <h2>Hesap</h2>
-      <p>Rumuz: <strong>${esc(profile?.nick || "Yok")}</strong></p>
-      <p>E-posta: <strong>${esc(account?.email || "Yok")}</strong></p>
-      <button type="button" class="btn peach" data-action="edit-profile">Rumuzu değiştir</button>
-      <button type="button" class="btn peach" data-action="open-password">Şifre değiştir</button>
-      <button type="button" class="text-btn" data-action="delete-account">Hesabımı sil</button>
+      <p>Rumuz: <strong>${esc(ON.profile?.nick || profile?.nick || "Yok")}</strong></p>
+      <p>E-posta: <strong>${esc(olSignedIn() ? ON.email : (account?.email ? "Giriş yapılmadı" : "Yok"))}</strong></p>
+      <button type="button" class="btn peach" data-action="edit-profile">${olSignedIn() ? "Profili düzenle" : "Rumuzu değiştir"}</button>
+      ${olSignedIn() ? `<button type="button" class="btn peach" data-action="ol-signout" data-testid="signout">Çıkış yap</button>` : `<button type="button" class="btn peach" data-action="ol-login">Giriş yap</button>`}
+      <button type="button" class="text-btn" data-action="delete-account" data-testid="delete-account">Hesabımı sil</button>
     </div>
     <div class="nav-row">
       <button type="button" class="text-btn" data-action="back">Geri</button>
@@ -1068,8 +1090,8 @@ function confirmHTML() {
   return `<div class="modal"><div class="card">
     <h2>${esc(state.confirm.title)}</h2>
     <p>${esc(state.confirm.body)}</p>
-    <button type="button" class="btn" data-action="confirm-yes">Evet</button>
-    <button type="button" class="btn peach" data-action="confirm-no">${esc(state.confirm.noLabel || "Vazgeç")}</button>
+    <button type="button" class="btn" data-action="confirm-yes" data-testid="confirm-yes">${esc(state.confirm.yesLabel || "Evet")}</button>
+    ${state.confirm.noLabel === "" ? "" : `<button type="button" class="btn peach" data-action="confirm-no" data-testid="confirm-no">${esc(state.confirm.noLabel || "Vazgeç")}</button>`}
   </div></div>`;
 }
 
@@ -1108,15 +1130,15 @@ function signupHTML() {
   return `<section class="screen" data-testid="signup">
     <p class="eyebrow">Hesap</p>
     <h1>Hesap aç</h1>
-    <p>Gerçek kişiyle oynamak için hesap gerekir. Bu bir denemedir. E-posta gitmez.</p>
+    <p>Gerçek kişiyle oynamak için hesap gerekir. E-postana 6 haneli bir giriş kodu göndereceğiz. Şifre yok.</p>
     <form id="signup-form">
       <label for="email">E-posta</label>
       <input id="email" type="email" inputmode="email" autocomplete="off" maxlength="80" placeholder="ornek@posta.com" value="${esc(state.draftEmail || "")}">
       <p id="form-notice" class="notice" role="status">${esc(state.notice)}</p>
-      <button type="submit" class="btn">Kod gönder</button>
+      <button type="submit" class="btn" data-testid="send-code">Kod gönder</button>
     </form>
-    <button type="button" class="btn peach" data-action="signup-apple">Apple ile giriş</button>
-    <button type="button" class="btn peach" data-action="signup-google">Google ile giriş</button>
+    <button type="button" class="btn peach" data-action="signup-apple" aria-disabled="true">Apple ile giriş · Yakında</button>
+    <button type="button" class="btn peach" data-action="signup-google" aria-disabled="true">Google ile giriş · Yakında</button>
     <button type="button" class="text-btn" data-action="home">Vazgeç</button>
   </section>`;
 }
@@ -1125,13 +1147,14 @@ function codeHTML() {
   return `<section class="screen" data-testid="code">
     <p class="eyebrow">E-posta</p>
     <h1>Kodu yaz</h1>
-    <p>Bu denemede e-posta gitmez. Kodun: <strong>${esc(state.mockCode)}</strong></p>
+    <p><strong>${esc(state.draftEmail || "")}</strong> adresine 6 haneli bir kod gönderdik. Gelen kutunu, gelmediyse Gereksiz/Spam klasörünü kontrol et. Kod birkaç dakika içinde gelir.</p>
     <form id="code-form">
       <label for="code">6 rakam</label>
-      <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" value="${esc(state.draftCode || "")}">
+      <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000" value="${esc(state.draftCode || "")}">
       <p id="form-notice" class="notice" role="status">${esc(state.notice)}</p>
-      <button type="submit" class="btn">Onayla</button>
+      <button type="submit" class="btn" data-testid="verify-code">Onayla</button>
     </form>
+    <button type="button" class="text-btn" data-action="resend-code" data-testid="resend-code">Kodu yeniden gönder</button>
     <button type="button" class="text-btn" data-action="signup-back">Geri</button>
   </section>`;
 }
@@ -1164,7 +1187,7 @@ function nickHTML() {
 
 function profileHTML() {
   const guest = state.profileSlot === 1;
-  const rows = TRAITS.map((trait) => `<div class="field on">
+  const rows = TRAITS.filter((trait) => !(trait.id === "yas" && olSignedIn() && state.profileSlot !== 1)).map((trait) => `<div class="field on">
       ${trait.type === "chips"
         ? `<span class="field-label" id="label-${trait.id}">${esc(fieldLabel(trait))}</span>`
         : `<label for="f-${trait.id}">${esc(fieldLabel(trait))}</label>`}
@@ -1176,15 +1199,16 @@ function profileHTML() {
     <h1>${guest ? "Oyuncu 2 özellikleri" : "Özelliklerini yaz"}</h1>
     <p>Rumuzun: <strong>${esc(state.draftNick || "")}</strong>. Cinsiyet, yaş, şehir, medeni durum, ne aradığın, boy, kilo, burç, meslek ve kendini anlattığın cümle gerekli. Diğerleri isteğe bağlı. Doldurduğun her özellik oyunda bir kutu olur.</p>
     <form id="profile-form">
+      ${olBirthFieldHTML()}
       ${rows}
       <div class="field">
         <span class="field-label">Fotoğraf (isteğe bağlı)</span>
         <p class="fine">Fotoğraf bu denemede yüklenmez.</p>
       </div>
-      <label class="check">
+      ${olBirthFieldHTML() ? "" : `<label class="check">
         <input type="checkbox" id="adult" ${state.draftAdult ? "checked" : ""}>
         <span>18 yaşından büyük olduğumu belirtiyorum. Bu bir kimlik doğrulaması değildir.</span>
-      </label>
+      </label>`}
       <p id="form-notice" class="notice" role="status">${esc(state.notice)}</p>
       <button type="submit" class="btn">Kaydet</button>
     </form>
@@ -1233,7 +1257,7 @@ function passHTML() {
 
 function gameHTML() {
   const left = Math.max(0, state.budget - state.guesses.length);
-  const seconds = state.inputEnabled ? timeLeft() : timeLeft() || CONFIG.turnSeconds;
+  const seconds = state.inputEnabled ? timeLeft() : timeLeft() || (state.mode === "online" && G?.gs?.game?.turn_seconds) || CONFIG.turnSeconds;
   const low = state.inputEnabled && seconds <= 10;
   const colors = keyColors(state.guesses);
   const keysOn = state.inputEnabled && !state.thinking;
@@ -1246,10 +1270,10 @@ function gameHTML() {
         ${playerChip(0)}
         ${playerChip(1)}
       </div>
-      <div class="play-mid" aria-live="polite">${emojiBubblesHTML()}</div>
+      <div class="play-mid" aria-live="polite">${emojiBubblesHTML() || (state.mode === "online" && G?.gs?.game ? `<span class="play-mode" data-testid="play-mode">${esc(olModeShort(G.gs.game.turn_seconds))}</span>` : "")}</div>
       <div class="play-tools">
         <span class="guess-count">${left}/${state.budget}</span>
-        <strong id="timer" class="timer ${low ? "low" : ""}">${seconds}</strong>
+        <strong id="timer" class="timer ${low ? "low" : ""}" ${state.mode === "online" ? `title="${esc(olModeText(G?.gs?.game?.turn_seconds))}"` : ""}>${olTimerText(seconds)}</strong>
         <button type="button" class="icon-btn" data-action="toggle-emoji" aria-label="Emoji" aria-expanded="${state.emojiOpen}">☺</button>
         <button type="button" class="icon-btn" data-action="toggle-help" aria-label="Nasıl oynanır" aria-expanded="${state.helpOpen}">?</button>
         <button type="button" class="icon-btn" data-action="ask-quit" aria-label="Çık">×</button>
@@ -1325,13 +1349,13 @@ function traitColumnHTML() {
     if (!player?.profile?.order?.length) return "";
     const opened = new Set(player.opened || []);
     const rows = player.profile.order.map((id, n) => {
-      if (!traitById(id)?.required) return "";
+      if (!isReqId(id)) return "";
       const open = opened.has(n);
       const value = String(player.profile.values?.[id] || "");
-      const title = open ? `${traitLabel(id)}: ${value}` : traitLabel(id);
+      const title = open ? `${traitLabel(id)}: ${value}` : (id === "?req" ? "Kapalı kutu" : traitLabel(id));
       const body = open
         ? `<span class="trait-copy"><b class="trait-cat">${esc(traitLabel(id))}</b><em class="trait-val">${esc(value)}</em></span>`
-        : `<span>${esc(shortTrait(id, state.length))}</span>`;
+        : `<span>${esc(id === "?req" ? "Kutu " + (n + 1) : shortTrait(id, state.length))}</span>`;
       return `<button type="button" class="trait-box${open ? " open" : ""}" data-action="open-traits" data-who="${index}" title="${esc(title)}">
         <i class="mark" aria-hidden="true">${open ? "✓" : ""}</i>${body}
       </button>`;
@@ -1436,13 +1460,13 @@ function boxesHTML() {
     if (opened.has(index)) {
       return `<div class="mini-box open"><span>${index + 1}</span><strong>${esc(traitLabel(id))}</strong><em>${esc(rival.profile.values[id])}</em></div>`;
     }
-    const surprise = !traitById(id)?.required;
-    const name = surprise ? "Sürpriz" : traitLabel(id);
+    const surprise = !isReqId(id);
+    const name = surprise ? "Sürpriz" : (id === "?req" ? "Zorunlu kutu" : traitLabel(id));
     return `<button type="button" class="mini-box labeled${surprise ? " surprise" : ""}" data-action="pick-box" data-n="${index}" aria-label="${index + 1}. kutu: ${esc(name)}, kapalı"><span>${index + 1}</span>${boxIcon(surprise ? "surpriz" : id)}<strong class="box-name">${esc(name)}</strong><em class="box-state">Kapalı</em></button>`;
   };
   const entries = order.map((id, index) => ({ id, index }));
-  const requiredBoxes = entries.filter((e) => traitById(e.id)?.required).map((e) => boxHTML(e.id, e.index)).join("");
-  const optionalBoxes = entries.filter((e) => !traitById(e.id)?.required).map((e) => boxHTML(e.id, e.index)).join("");
+  const requiredBoxes = entries.filter((e) => isReqId(e.id)).map((e) => boxHTML(e.id, e.index)).join("");
+  const optionalBoxes = entries.filter((e) => !isReqId(e.id)).map((e) => boxHTML(e.id, e.index)).join("");
   const boxes = `<h2 class="box-group-title">Zorunlu</h2><div class="box-row" data-group="required">${requiredBoxes}</div>`
     + (optionalBoxes ? `<h2 class="box-group-title">İsteğe bağlı</h2><div class="box-row" data-group="optional">${optionalBoxes}</div>` : "");
   return `<section class="screen" data-testid="boxes">
@@ -1545,6 +1569,12 @@ function continueHTML() {
 function resultHeadline() {
   const mine = openedCount(state.players[1]);
   const theirs = openedCount(state.players[0]);
+  if (state.mode === "online") {
+    const out = state.outcome?.online;
+    if (out === "abandoned" || out === "blocked") return "Oyun bitti";
+    if (mine === theirs) return "Berabere";
+    return mine > theirs ? "Kazandın!" : `${state.players[1]?.label || "Rakibin"} kazandı!`;
+  }
   if (mine === theirs) return "Berabere";
   if (mine > theirs) return state.mode === "ai" ? "Kazandın!" : `${state.players[0]?.label || "Oyuncu 1"} kazandı!`;
   return state.mode === "ai" ? "Yapay zekâ kazandı" : `${state.players[1]?.label || "Oyuncu 2"} kazandı!`;
@@ -1656,6 +1686,7 @@ function finaleHTML() {
     ${scoreLineHTML()}
     ${personCard(1)}
     ${extra}
+    ${onlineFinaleExtra()}
     ${blockedNote}
     ${personCard(0)}
     <button type="button" class="btn" data-action="replay">Tekrar oyna</button>
@@ -1665,9 +1696,13 @@ function finaleHTML() {
 
 // ---------- Eşleşme soruları ----------
 
+function isReqId(id) {
+  return id === "?req" || Boolean(traitById(id)?.required);
+}
+
 function isRequiredBox(player, index) {
   const id = player?.profile?.order?.[index];
-  return Boolean(id && traitById(id)?.required);
+  return Boolean(id && isReqId(id));
 }
 
 function requiredOpened(player) {
@@ -1675,7 +1710,7 @@ function requiredOpened(player) {
 }
 
 function requiredTotal(player) {
-  return (player?.profile?.order || []).filter((id) => traitById(id)?.required).length;
+  return (player?.profile?.order || []).filter((id) => isReqId(id)).length;
 }
 
 // v43: isteğe bağlı kutular da ilk turdan itibaren seçilebilir.
@@ -1973,6 +2008,10 @@ function onChatSend(event) {
     document.getElementById("chat-input")?.focus();
     return;
   }
+  if (state.mode === "online") {
+    olChatSend(text);
+    return;
+  }
   chat.warning = "";
   chat.draft = "";
   chat.messages.push({ mine: true, text });
@@ -2037,6 +2076,15 @@ function anyBoxOpened() {
 
 function quitBox() {
   if (!state.confirmQuit) return "";
+  if (state.mode === "online") {
+    return `<div class="modal"><div class="card">
+    <h2>Oyundan çıkılsın mı?</h2>
+    <p>Oyun sürer ve Oyunlar listesinde kalır. Sıra sana gelince süren işler, 3 kez üst üste süren dolarsa oyun biter.</p>
+    <button type="button" class="btn" data-action="ol-away" data-testid="ol-away">Listeye dön</button>
+    <button type="button" class="btn peach" data-action="ol-leave" data-testid="ol-leave">Oyunu bırak</button>
+    <button type="button" class="text-btn" data-action="quit-no">Vazgeç</button>
+  </div></div>`;
+  }
   return `<div class="modal"><div class="card">
     <h2>Oyundan çıkılsın mı?</h2>
     <p>Çıkınca bu oyun kapanır.</p>
@@ -2545,6 +2593,10 @@ function onMatchReady() {
 }
 
 function onSubmit() {
+  if (state.mode === "online") {
+    olSubmit();
+    return;
+  }
   state.typed = typedWord();
   const result = commitGuess(state, state.typed, isValidWord);
   if (!result.ok) {
@@ -2568,6 +2620,7 @@ function onSubmit() {
 }
 
 function onTimeout() {
+  if (state.mode === "online") return;
   clearTimer();
   if (state.screen !== "game" || !state.inputEnabled) return;
   commitTimeout(state);
@@ -2576,6 +2629,10 @@ function onTimeout() {
 
 function onPassGuess() {
   if (state.confirmQuit || !state.inputEnabled || state.screen !== "game" || state.thinking) return;
+  if (state.mode === "online") {
+    olPass();
+    return;
+  }
   if (state.players[state.turn]?.ai) return;
   if (!commitPass(state).ok) return;
   afterGuess();
@@ -2736,6 +2793,7 @@ function onMeet(yes) {
 }
 
 function goHome() {
+  if (G) olCloseGame();
   state.token += 1;
   state.revealToken += 1;
   clearTimeout(revealTimer);
@@ -2824,6 +2882,18 @@ function scrapeProfile() {
 function onSaveProfile(event) {
   event.preventDefault();
   const draft = scrapeProfile();
+  if (olSignedIn() && state.profileSlot !== 1) {
+    const birth = ON.profile?.birth_date || String(document.getElementById("f-dogum")?.value || "").trim();
+    state.draftBirth = birth;
+    const age = olAgeOf(birth);
+    if (age >= 18 && age <= 120) draft.values.yas = String(Math.min(99, age));
+    else {
+      state.notice = age >= 0 && age < 18 ? "Oyuna yalnızca 18 yaşından büyükler katılabilir." : "Doğum tarihini seç.";
+      const notice = document.getElementById("form-notice");
+      if (notice) notice.textContent = state.notice;
+      return;
+    }
+  }
   const notice = document.getElementById("form-notice");
   const nick = checkNick(state.draftNick, nickTakenList());
   if (nick.error) {
@@ -2844,6 +2914,10 @@ function onSaveProfile(event) {
     state.players[1].fullProfile = result.profile;
     state.players[1].label = nick.nick;
     startRound();
+    return;
+  }
+  if (olSignedIn()) {
+    olSaveProfile(result.profile);
     return;
   }
   saveProfile(result.profile);
@@ -2882,10 +2956,8 @@ function onMode(mode) {
   state.meet = [null, null];
   state.gameId = null;
   resetMatchFlow();
-  if (mode === "human" && !loadAccount()) {
-    state.screen = "signup";
-    state.draftEmail = "";
-    render();
+  if (mode === "human" && !olSignedIn()) {
+    olNeedAuth({ type: "human" });
     return;
   }
   if (!profileReady(profile)) {
@@ -3000,31 +3072,87 @@ function onSignupEmail(event) {
     render();
     return;
   }
-  state.mockCode = String(100000 + Math.floor(Math.random() * 900000));
-  state.notice = "";
-  state.screen = "code";
+  olSendCode(email);
+}
+
+async function olSendCode(email) {
+  if (!sunucuHazir()) {
+    state.notice = "Sunucu bağlantısı henüz ayarlı değil.";
+    render();
+    return;
+  }
+  const wait = Math.ceil((ON.codeSentAt + 60000 - Date.now()) / 1000);
+  if (state.screen === "code" && wait > 0) {
+    state.notice = "Yeni kod için " + wait + " saniye bekle.";
+    render();
+    return;
+  }
+  if (ON.busy) return;
+  ON.busy = true;
+  state.notice = "Kod gönderiliyor…";
+  render();
+  try {
+    await kodGonder(email.toLowerCase());
+    ON.codeSentAt = Date.now();
+    state.draftCode = "";
+    state.notice = state.screen === "code" ? "Yeni kod gönderildi." : "";
+    state.screen = "code";
+  } catch (error) {
+    state.notice = hataMetni(error);
+  } finally {
+    ON.busy = false;
+  }
   render();
 }
 
-function onSignupCode(event) {
+async function onSignupCode(event) {
   event.preventDefault();
-  const code = document.getElementById("code")?.value.trim() || "";
-  if (code !== state.mockCode) {
-    state.notice = "Kod yanlış. Ekrandaki kodu yaz.";
+  const code = (document.getElementById("code")?.value || "").replace(/\D/g, "");
+  state.draftCode = code;
+  const say = (text) => {
+    state.notice = text;
     const notice = document.getElementById("form-notice");
-    if (notice) notice.textContent = state.notice;
+    if (notice) notice.textContent = text;
+  };
+  if (code.length < 6) {
+    say("Kodu eksiksiz yaz.");
     return;
   }
-  saveAccount({ method: "email", email: state.draftEmail || "", verified: true });
-  continueAfterAuth();
+  if (ON.busy) return;
+  ON.busy = true;
+  say("Kontrol ediliyor…");
+  try {
+    const session = await koduOnayla(String(state.draftEmail || "").toLowerCase(), code);
+    await olLoadMe(session);
+    if (ON.profile?.deleted_at) {
+      await cikisYap();
+      ON.uid = null;
+      ON.busy = false;
+      say("Bu hesap silindi. Yeni hesap için başka bir e-posta kullan.");
+      return;
+    }
+    baglantiKaydi("login");
+    olLoadGames();
+  } catch (error) {
+    ON.busy = false;
+    say(hataMetni(error));
+    return;
+  }
+  ON.busy = false;
+  state.notice = "";
+  olAfterAuth();
 }
 
 function mockProvider(method) {
-  saveAccount({ method, email: "", verified: true });
-  continueAfterAuth();
+  state.notice = (method === "apple" ? "Apple" : "Google") + " ile giriş yakında. Şimdilik e-postayla giriş yap.";
+  render();
 }
 
 function onEmoji(emoji) {
+  if (state.mode === "online") {
+    olEmoji(emoji);
+    return;
+  }
   if (!EMOJIS.includes(emoji) || state.screen !== "game" || !state.inputEnabled) return;
   showBubble(state.turn, emoji);
   state.sentFlash = emoji;
@@ -3072,6 +3200,16 @@ function onInvite(event) {
   if (result.error) {
     state.notice = result.error;
     render();
+    return;
+  }
+  if (olSignedIn()) {
+    state.draftInvite = result.nick;
+    if (ON.profile && result.nick.toLocaleLowerCase("tr-TR") === ON.profile.nick.toLocaleLowerCase("tr-TR")) {
+      state.notice = "Kendini davet edemezsin.";
+      render();
+      return;
+    }
+    olSendInvite(result.nick);
     return;
   }
   const blocked = loadBlocks().some((name) => name.toLocaleLowerCase("tr-TR") === result.nick.toLocaleLowerCase("tr-TR"));
@@ -3129,6 +3267,15 @@ function beginHumanGame(pending) {
   } else if (pending.type === "invite") {
     state.pendingMode = "invite";
     state.notice = "";
+    if (!olSignedIn()) {
+      olNeedAuth({ type: "invite" });
+      return;
+    }
+    if (!ON.profileOk) {
+      ON.pendingAuth = { type: "invite" };
+      olAfterAuth();
+      return;
+    }
     state.screen = "invite";
   } else if (pending.type === "join") {
     state.pendingMode = "invite";
@@ -3139,6 +3286,12 @@ function beginHumanGame(pending) {
 
 function onConfirmYes() {
   const confirmData = state.confirm || {};
+  if (confirmData.kind === "ol-rematch") {
+    state.confirm = null;
+    const rec = ON.games.find((game) => "srv:" + game.id === confirmData.id);
+    if (rec) olRematchFrom(rec);
+    return;
+  }
   const kind = state.confirm?.kind;
   const pending = state.pendingHuman;
   state.confirm = null;
@@ -3148,6 +3301,25 @@ function onConfirmYes() {
     beginHumanGame(pending);
     return;
   }
+  if (kind === "info") {
+    render();
+    return;
+  }
+  if (kind === "push-ask") {
+    render();
+    olEnablePush();
+    return;
+  }
+  if (kind === "delete" && olSignedIn()) {
+    olDeleteAccount().then((ok) => {
+      if (!ok) return;
+      for (const key of ["oyunAdi.profile.v1", "oyunAdi.account.v1", "oyunAdi.games.v1", "oyunAdi.blocks.v1", "lafola.shareConsent.v1"]) localStorage.removeItem(key);
+      goHome();
+      state.confirm = { kind: "info", title: "Hesabın silindi", body: "Rumuzun ve profilin hemen gizlendi. Kalan veriler 30 gün içinde tamamen silinir." };
+      render();
+    });
+    return;
+  }
   if (kind === "delete") {
     localStorage.removeItem("oyunAdi.profile.v1");
     localStorage.removeItem("oyunAdi.account.v1");
@@ -3155,6 +3327,27 @@ function onConfirmYes() {
     localStorage.removeItem("oyunAdi.blocks.v1");
     localStorage.removeItem("lafola.shareConsent.v1");
     goHome();
+    return;
+  }
+  if (kind === "chat-block" && state.chat && state.mode === "online") {
+    const rivalId = state.players[1]?.userId;
+    state.chat.blocked = true;
+    state.chat.menu = false;
+    if (rivalId) engelle(rivalId).catch(() => {});
+    olLeaveScreen();
+    return;
+  }
+  if (kind === "chat-report" && state.chat && state.mode === "online") {
+    const rivalId = state.players[1]?.userId;
+    state.chat.menu = false;
+    state.chat.reported = true;
+    state.chat.warning = "Şikâyetin alındı. İnceleyeceğiz.";
+    if (rivalId) sikayetEt(rivalId, G?.id, G?.chatId, "sohbet").catch(() => { state.chat.warning = "Şikâyet gönderilemedi. Biraz sonra yeniden dene."; render(); });
+    render();
+    return;
+  }
+  if (kind === "rematch" && state.mode === "online") {
+    olRematch();
     return;
   }
   if (kind === "chat-block" && state.chat) {
@@ -3179,6 +3372,10 @@ function onConfirmYes() {
   }
   if (kind === "rematch-accept") {
     acceptRematch();
+    return;
+  }
+  if ((kind === "invite-reject" || kind === "invite-cancel") && String(confirmData.id).startsWith("srv:")) {
+    olRespond(confirmData.id, false);
     return;
   }
   if (kind === "invite-reject" || kind === "invite-cancel") {
@@ -3257,6 +3454,31 @@ app.addEventListener("click", (event) => {
     }
   } else if (action === "edit-profile") onEditProfile();
   else if (action === "choose-length") onChooseLength(el.dataset.n);
+  else if (action === "pick-box" && state.mode === "online") olPickBox(Number(el.dataset.n));
+  else if (action === "ol-away") olLeaveScreen();
+  else if (action === "ol-leave") {
+    state.confirmQuit = false;
+    olLeaveGame();
+  } else if (action === "ol-signout") olSignOut();
+  else if (action === "ol-login") olNeedAuth({ type: state.screen === "settings" ? "settings" : "games" });
+  else if (action === "resend-code") {
+    if (state.draftEmail) olSendCode(state.draftEmail);
+  } else if (action === "invite-mode") {
+    state.draftInvite = document.getElementById("invite-nick")?.value || state.draftInvite || "";
+    state.inviteSeconds = Number(el.dataset.s) || 60;
+    render();
+  } else if (action === "set-push") {
+    olTogglePush(Boolean(el.checked));
+  } else if (action === "invite-len") {
+    state.draftInvite = document.getElementById("invite-nick")?.value || state.draftInvite || "";
+    state.inviteLength = Number(el.dataset.n) || 5;
+    render();
+  } else if (action === "ol-rematch") {
+    const rec = ON.games.find((game) => "srv:" + game.id === el.dataset.id);
+    if (!rec) return;
+    state.confirm = { kind: "ol-rematch", id: el.dataset.id, title: "Tekrar oynamak ister misin?", body: rec.rivalNick + " kişisine yeni davet gider.", noLabel: "Vazgeç" };
+    render();
+  }
   else if (action === "pick-box") {
     const rivalPlayer = state.players[1 - state.boxPicker];
     if (!boxAllowed(rivalPlayer, Number(el.dataset.n))) return;
@@ -3293,7 +3515,12 @@ app.addEventListener("click", (event) => {
     state.helpOpen = false;
     state.emojiOpen = false;
     render();
-  } else if (action === "replay") replay();
+  } else if (action === "replay") {
+    if (state.mode === "online") {
+      state.confirm = { kind: "rematch", title: "Tekrar oynamak ister misin?", body: (state.players[1]?.label || "Rakibine") + " kişisine yeni davet gider.", noLabel: "Vazgeç" };
+      render();
+    } else replay();
+  }
   else if (action === "close-pop") {
     state.helpOpen = false;
     state.emojiOpen = false;
@@ -3310,7 +3537,9 @@ app.addEventListener("click", (event) => {
     state.screen = "newgame";
     render();
   } else if (action === "open-games") {
-    state.gamesTab = "aktif";
+    state.gamesTabPicked = false;
+    state.gamesTab = olRecords().some((game) => game.status === "invite" && game.dir === "in") && !olRecords().some((game) => game.yourTurn) ? "davet" : "aktif";
+    olLoadGames();
     state.screen = "games";
     render();
   } else if (action === "open-rules") {
@@ -3341,6 +3570,16 @@ app.addEventListener("click", (event) => {
     }
     state.pendingMode = mode;
     if (mode === "invite") {
+      if (!olSignedIn()) {
+        olNeedAuth({ type: "invite" });
+        return;
+      }
+      if (!ON.profileOk) {
+        ON.pendingAuth = { type: "invite" };
+        olAfterAuth();
+        return;
+      }
+      state.notice = "";
       state.screen = "invite";
       render();
     } else if (mode === "random" || mode === "fast") {
@@ -3354,6 +3593,10 @@ app.addEventListener("click", (event) => {
     } else onMode(mode);
   } else if (action === "open-saved") {
     const game = loadGames().find((item) => item.id === el.dataset.id);
+    if (String(el.dataset.id).startsWith("srv:")) {
+      olOpenGame(String(el.dataset.id).slice(4));
+      return;
+    }
     if (game?.mode === "invite" && !loadShareConsent()) {
       askShareConsent({ type: "join" });
       return;
@@ -3408,14 +3651,21 @@ app.addEventListener("click", (event) => {
     state.revealToken += 1;
     clearTimeout(revealTimer);
     clearDust();
-    afterReveal();
-  } else if (action === "answer") onAnswer(el.dataset.yes === "1");
+    if (state.mode === "online") olAfterReveal();
+    else afterReveal();
+  } else if (action === "answer") {
+    if (state.mode === "online") olAnswer(el.dataset.yes === "1");
+    else onAnswer(el.dataset.yes === "1");
+  }
   else if (action === "ai-pick") {
     if (state.question && ["rastgele", "evet", "hayir"].includes(el.dataset.pick)) {
       state.question.aiPick = el.dataset.pick;
       render();
     }
-  } else if (action === "open-chat") openChat();
+  } else if (action === "open-chat") {
+    if (state.mode === "online") olOpenChat();
+    else openChat();
+  }
   else if (action === "chat-menu") {
     if (!state.chat) return;
     state.chat.draft = document.getElementById("chat-input")?.value || "";
@@ -3424,6 +3674,10 @@ app.addEventListener("click", (event) => {
   } else if (action === "chat-close") {
     if (state.chat) state.chat.draft = document.getElementById("chat-input")?.value || "";
     clearInterval(chatMuteTimer);
+    if (state.mode === "online" && G?.fromList) {
+      olLeaveScreen();
+      return;
+    }
     state.screen = state.chatReturn === "games" ? "games" : "finale";
     if (state.screen === "games") state.gamesTab = "biten";
     render();
@@ -3434,15 +3688,21 @@ app.addEventListener("click", (event) => {
     state.confirm = { kind: "rematch", title: "Tekrar oynamak ister misin?", body: rematchBody(), noLabel: "Vazgeç" };
     render();
   } else if (action === "games-tab") {
-    if (["aktif", "biten", "davet"].includes(el.dataset.tab)) state.gamesTab = el.dataset.tab;
+    if (["aktif", "biten", "davet"].includes(el.dataset.tab)) { state.gamesTab = el.dataset.tab; state.gamesTabPicked = true; }
     render();
-  } else if (action === "saved-chat") openSavedChat(el.dataset.id);
+  } else if (action === "saved-chat") {
+    if (String(el.dataset.id).startsWith("srv:")) olOpenSavedChat(String(el.dataset.id).slice(4));
+    else openSavedChat(el.dataset.id);
+  }
   else if (action === "saved-rematch") {
     const rec = loadGames().find((item) => item.id === el.dataset.id);
     if (!rec || !canRematch(rec)) return;
     state.confirm = { kind: "rematch-saved", id: rec.id, title: "Tekrar oynamak ister misin?", body: rematchBody(rec), noLabel: "Vazgeç" };
     render();
-  } else if (action === "invite-accept") acceptInvite(el.dataset.id);
+  } else if (action === "invite-accept") {
+    if (String(el.dataset.id).startsWith("srv:")) olRespond(el.dataset.id, true);
+    else acceptInvite(el.dataset.id);
+  }
   else if (action === "invite-reject") {
     state.confirm = { kind: "invite-reject", id: el.dataset.id, title: "Davet reddedilsin mi?", body: "Davet listeden kalkar.", noLabel: "Vazgeç" };
     render();
@@ -3453,7 +3713,7 @@ app.addEventListener("click", (event) => {
     state.confirm = { kind: "chat-block", title: "Engellensin mi?", body: "Sohbet kapanır ve bu kişi bir daha eşleşmez." };
     render();
   } else if (action === "chat-report") {
-    state.confirm = { kind: "chat-report", title: "Şikâyet edilsin mi?", body: "Bu denemede şikâyet bir yere gönderilmez." };
+    state.confirm = { kind: "chat-report", title: "Şikâyet edilsin mi?", body: state.mode === "online" ? "Şikâyetin Laf Olur'a gönderilir ve incelenir. Karşı taraf kimin şikâyet ettiğini görmez." : "Bu bir deneme sohbeti. Şikâyet bir yere gönderilmez." };
     render();
   } else if (action === "ask-quit") {
     state.confirmQuit = true;
@@ -3461,7 +3721,10 @@ app.addEventListener("click", (event) => {
   } else if (action === "quit-no") {
     state.confirmQuit = false;
     render();
-  } else if (action === "quit-yes") goHome();
+  } else if (action === "quit-yes") {
+    if (state.mode === "online") olLeaveScreen();
+    else goHome();
+  }
 });
 
 app.addEventListener("change", (event) => {
@@ -3534,7 +3797,1402 @@ async function boot() {
     },
     timeout: onTimeout,
     config: CONFIG,
+    get online() {
+      return { ON, G };
+    },
   };
+  olInit();
+}
+
+// =====================================================================
+// v51: Gerçek iki kişilik oyun (Supabase). Sunucu kuralları denetler, gizli kelime tur bitmeden gelmez.
+// =====================================================================
+const ON = {
+  ready: false, uid: null, email: "", profile: null, traits: [], profileOk: false,
+  games: [], gamesAt: 0, gamesBusy: false, gamesErr: "", rt: "", waitInvite: null,
+  pendingAuth: null, codeSentAt: 0, busy: false, unread: new Set(),
+};
+let G = null; // açık sunucu oyunu
+let olPollTimer = 0;
+let olRefreshTimer = 0;
+let olClockTimer = 0;
+let olGamesTimer = 0;
+const OL_ACTIVE_KEY = "lafolur.aktifOyun.v1";
+
+function olSignedIn() {
+  return Boolean(ON.uid);
+}
+
+function olProfileToLocal() {
+  if (!ON.profile) return null;
+  const values = {};
+  const order = [];
+  for (const row of ON.traits) {
+    values[row.trait_id] = row.value;
+    order.push(row.trait_id);
+  }
+  return { nick: ON.profile.nick, order, values, adult: true };
+}
+
+function olReqTraitsOk() {
+  const have = new Set(ON.traits.map((row) => row.trait_id));
+  return TRAITS.filter((trait) => trait.required).every((trait) => have.has(trait.id));
+}
+
+async function olLoadMe(session) {
+  ON.uid = session?.user?.id || null;
+  ON.email = session?.user?.email || "";
+  ON.profile = null;
+  ON.traits = [];
+  ON.profileOk = false;
+  if (!ON.uid) return;
+  const mine = await profilim(ON.uid);
+  ON.profile = mine.profile;
+  ON.traits = mine.traits;
+  ON.profileOk = Boolean(ON.profile && !ON.profile.deleted_at && ON.profile.share_consent_at && olReqTraitsOk());
+  if (ON.profile && !ON.profile.deleted_at && olReqTraitsOk()) {
+    const local = olProfileToLocal();
+    if (local) saveProfile(local);
+  }
+  saveAccount({ method: "email", email: ON.email, verified: true });
+  dinle(ON.uid, olOnChange, (status) => {
+    ON.rt = status;
+    if (status === "SUBSCRIBED") olRefresh(0);
+  });
+}
+
+async function olInit() {
+  const keepBirth = (event) => { if (event.target?.id === "f-dogum") state.draftBirth = event.target.value; };
+  app.addEventListener("input", keepBirth);
+  app.addEventListener("change", keepBirth);
+  if (!sunucuHazir()) return;
+  try {
+    const session = await oturum();
+    if (session) {
+      await olLoadMe(session);
+      if (ON.profile?.deleted_at) {
+        await cikisYap();
+        ON.uid = null;
+      } else {
+        baglantiKaydi("open");
+      }
+    }
+  } catch (error) {
+    ON.gamesErr = hataMetni(error);
+  }
+  ON.ready = true;
+  oturumDegisince((event, session) => {
+    if (event === "SIGNED_OUT") {
+      birak();
+      ON.uid = null;
+      ON.profile = null;
+      ON.traits = [];
+      ON.games = [];
+      if (G) olCloseGame();
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && olSignedIn()) {
+      olRefresh(0);
+      olLoadGames();
+    }
+  });
+  window.addEventListener("online", () => { if (olSignedIn()) { olRefresh(0); olLoadGames(); } });
+  olSwInit();
+  if (olSignedIn() && ON.profileOk) olRefreshPush();
+  if (olOpenFromUrl(location.href)) return;
+  if (olSignedIn()) {
+    await olLoadGames();
+    const last = sessionStorage.getItem(OL_ACTIVE_KEY);
+    const rec = last && ON.games.find((game) => game.id === last && game.status === "active");
+    if (rec && state.screen === "home") {
+      olOpenGame(rec.id);
+      return;
+    }
+    if (state.screen === "home") render();
+  }
+}
+
+// ---------- Oyun listesi ----------
+async function olLoadGames() {
+  if (!olSignedIn()) return;
+  if (ON.gamesBusy) {
+    ON.gamesAgain = true; // yükleme sürerken gelen değişiklik kaybolmasın
+    return;
+  }
+  ON.gamesBusy = true;
+  ON.gamesAgain = false;
+  const prevGames = ON.gamesAt ? new Map(ON.games.map((game) => [game.id, game])) : null;
+  try {
+    ON.games = await oyunlarim(ON.uid);
+    if (prevGames) olDiffGames(prevGames);
+    olAppBadge();
+    ON.gamesAt = Date.now();
+    ON.gamesErr = "";
+  } catch (error) {
+    ON.gamesErr = hataMetni(error);
+  } finally {
+    ON.gamesBusy = false;
+    if (ON.gamesAgain) olQueueGames(150);
+  }
+  if (ON.waitInvite) {
+    const rec = ON.games.find((game) => game.id === ON.waitInvite);
+    if (rec?.status === "active" && ["invite", "games", "home"].includes(state.screen) && !state.confirm) {
+      ON.waitInvite = null;
+      olOpenGame(rec.id);
+      return;
+    }
+    if (rec && rec.status !== "invite" && rec.status !== "active") ON.waitInvite = null;
+  }
+  if (["games", "home", "invite"].includes(state.screen) && !state.confirm && !state.menuOpen) render();
+}
+
+function olQueueGames(ms = 300) {
+  clearTimeout(olGamesTimer);
+  olGamesTimer = setTimeout(olLoadGames, ms);
+}
+
+function olMyTurn(rec) {
+  if (rec.status !== "active") return false;
+  if (rec.question) return true;
+  return rec.round?.current_turn_user === ON.uid;
+}
+
+function olRecords() {
+  if (!olSignedIn()) return [];
+  return ON.games.map((rec) => {
+    const base = { id: "srv:" + rec.id, server: true, title: rec.rivalNick, length: rec.length, updatedAt: rec.updatedAt, req: rec.req, turnSeconds: rec.turnSeconds || 60 };
+    if (rec.status === "invite") {
+      const incoming = rec.invite?.to_user === ON.uid;
+      if (rec.invite?.status !== "pending" || Date.parse(rec.invite.expires_at) < Date.now()) return null;
+      return { ...base, status: "invite", dir: incoming ? "in" : "out", mode: "invite" };
+    }
+    if (rec.status === "active") return { ...base, status: "open", mode: "invite", accepted: true, yourTurn: olMyTurn(rec) };
+    if (rec.status === "finished") {
+      return { ...base, status: "done", mode: "invite", matched: rec.outcome === "matched", outcome: rec.outcome, endedAt: rec.finishedAt || rec.updatedAt, blocked: rec.outcome === "blocked" };
+    }
+    return null;
+  }).filter(Boolean);
+}
+
+function olOutcomeText(outcome) {
+  return {
+    matched: "Eşleştiniz",
+    not_matched: "Eşleşme olmadı",
+    abandoned: "Oyun yarıda kaldı",
+    blocked: "Engellendi",
+  }[outcome] || "Bitti";
+}
+
+// ---------- Anlık değişiklik ----------
+function olOnChange(table, payload) {
+  const row = payload?.new || {};
+  if (table === "game_reactions") {
+    if (G && row.game_id === G.id && row.user_id !== ON.uid && state.screen === "game") {
+      showBubble(1, row.emoji);
+      render();
+    }
+    return;
+  }
+  if (table === "messages") {
+    if (G?.chatId && row.chat_id === G.chatId) olLoadMessages();
+    if (payload?.eventType === "INSERT" || payload?.type === "INSERT" || !payload?.old) olMessageToast(row);
+    return;
+  }
+  if (["invites", "games", "game_players", "meetings", "chats"].includes(table)) olQueueGames();
+  if (!G) {
+    if (["rounds", "guesses", "match_questions"].includes(table)) olQueueGames(600);
+    return;
+  }
+  const gameId = row.game_id || (table === "games" ? row.id : null);
+  if (!gameId || gameId === G.id) olRefresh(250);
+  else olQueueGames(600);
+}
+
+// ---------- Açık oyun ----------
+function olNewG(id) {
+  return {
+    id, gs: null, offset: 0, shownRoundId: null, shownRoundNo: 0, holding: false, reveal: false,
+    seenBoxes: null, inflight: false, again: false, claimTries: 0, claimAt: 0, chatId: null, chatClosed: false,
+    messages: [], lastMsgId: 0, finished: false, leftNote: "", pendingAfterHold: false, guessBusy: false,
+  };
+}
+
+async function olOpenGame(id) {
+  stopEverything();
+  clearTimer();
+  resetMatchFlow();
+  G = olNewG(id);
+  sessionStorage.setItem(OL_ACTIVE_KEY, id);
+  state.mode = "online";
+  state.gameId = "srv:" + id;
+  state.players = [];
+  state.guesses = [];
+  state.secret = "";
+  state.secretReveal = 0;
+  state.mascotNote = "";
+  state.bubbles = [];
+  state.confirmQuit = false;
+  state.inputEnabled = false;
+  state.notice = "";
+  state.screen = "owait";
+  state.olWait = { title: "Oyun açılıyor…", body: "" };
+  render();
+  await olRefresh(0);
+  clearInterval(olPollTimer);
+  olPollTimer = setInterval(olPoll, 4000);
+}
+
+function olCloseGame() {
+  clearInterval(olPollTimer);
+  clearTimeout(olRefreshTimer);
+  clearInterval(olClockTimer);
+  olPollTimer = 0;
+  G = null;
+  sessionStorage.removeItem(OL_ACTIVE_KEY);
+}
+
+function olPoll() {
+  if (!G || document.visibilityState === "hidden") return;
+  const gs = G.gs;
+  if (!gs) return olRefresh(0);
+  if (gs.game.status !== "active") return;
+  // Canlı bağlantı açıkken değişiklikler anında gelir; yoklama yalnızca yedek (sunucu sınırı dakikada 60 durum isteği).
+  const since = Date.now() - (G.lastFetch || 0);
+  const live = ON.rt === "SUBSCRIBED";
+  const waiting = state.screen !== "game" || !gs.round || !gs.round.my_turn;
+  if (live ? since > 12000 : (waiting || since > 15000)) olRefresh(0);
+}
+
+function olRefresh(ms = 120) {
+  if (!G) return Promise.resolve();
+  clearTimeout(olRefreshTimer);
+  return new Promise((resolve) => {
+    olRefreshTimer = setTimeout(async () => {
+      await olFetch();
+      resolve();
+    }, ms);
+  });
+}
+
+async function olFetch() {
+  if (!G) return;
+  if (G.inflight) {
+    G.again = true;
+    return;
+  }
+  G.inflight = true;
+  const game = G;
+  try {
+    const gs = await oyunDurumu(game.id);
+    if (G !== game) return;
+    G.lastFetch = Date.now();
+    G.offset = Date.parse(gs.server_now) - Date.now();
+    await olApply(gs);
+  } catch (error) {
+    if (G !== game) return;
+    const text = hataMetni(error);
+    if (/rate_limited/.test(String(error?.message))) {
+      setTimeout(() => olRefresh(0), 5000);
+    } else if (!G.gs) {
+      state.olWait = { title: "Oyun açılamadı", body: text, home: true };
+      state.screen = "owait";
+      render();
+    }
+  } finally {
+    if (G === game) {
+      G.inflight = false;
+      if (G.again) {
+        G.again = false;
+        olRefresh(50);
+      }
+    }
+  }
+}
+
+function olRival(gs) {
+  return (gs.players || []).find((p) => p.user_id !== ON.uid) || null;
+}
+
+function olMe(gs) {
+  return (gs.players || []).find((p) => p.user_id === ON.uid) || null;
+}
+
+function olBuildPlayers(gs) {
+  const meRow = olMe(gs);
+  const rivalRow = olRival(gs);
+  const boxes = gs.box_openings || [];
+  const local = olProfileToLocal() || loadProfile() || { order: [], values: {} };
+  const myOrder = (local.order || []).slice(0, (meRow?.box_required || []).length || undefined);
+  const me = blankPlayer(meRow?.nick || ON.profile?.nick || "Sen", false, { order: myOrder, values: { ...(local.values || {}) } });
+  me.opened = boxes.filter((b) => b.owner_id === ON.uid).map((b) => b.box_index);
+  for (const b of boxes.filter((x) => x.owner_id === ON.uid)) {
+    me.profile.order[b.box_index] = b.trait_id;
+    me.profile.values[b.trait_id] = b.value;
+  }
+  const req = rivalRow?.box_required || [];
+  const titles = G?.titles?.[rivalRow?.user_id] || [];
+  const order = req.map((r, i) => titles[i] || (r ? "?req" : "?opt"));
+  const values = {};
+  const rival = blankPlayer(rivalRow?.nick || "Rakip", false, { order, values });
+  rival.opened = boxes.filter((b) => b.owner_id === rivalRow?.user_id).map((b) => b.box_index);
+  for (const b of boxes.filter((x) => x.owner_id === rivalRow?.user_id)) {
+    order[b.box_index] = b.trait_id;
+    values[b.trait_id] = b.value;
+  }
+  me.fullProfile = me.profile;
+  rival.fullProfile = rival.profile;
+  rival.userId = rivalRow?.user_id || null;
+  rival.left = Boolean(rivalRow?.left);
+  return [me, rival];
+}
+
+function olMapGuesses(list) {
+  return (list || []).map((g) => {
+    const by = g.user_id === ON.uid ? 0 : 1;
+    if (g.kind === "timeout") return { timeout: true, by };
+    if (g.kind === "pass") return { pass: true, by };
+    return { word: g.word, marks: g.marks || [], by, solved: Boolean(g.solved) };
+  });
+}
+
+async function olLoadTitles(gs) {
+  if (!G || G.titles !== undefined) return;
+  G.titles = null;
+  try {
+    const data = await kutuBasliklari(gs.game.id);
+    if (G) G.titles = data || null;
+  } catch {
+    if (G) G.titles = null;
+  }
+}
+
+function olStartClock() {
+  clearInterval(olClockTimer);
+  const paint = () => {
+    if (!G || state.screen !== "game") return;
+    const left = timeLeft();
+    const el = document.getElementById("timer");
+    if (el) {
+      el.textContent = olTimerText(left);
+      el.classList.toggle("low", left <= 10);
+    }
+    const sr = document.getElementById("timer-sr");
+    if (sr && (left === 30 || left === 10 || left <= 0)) sr.textContent = "Kalan süre " + left + " saniye";
+    const round = G.gs?.round;
+    if (left <= 0 && round?.status === "active" && !G.holding) olClaimTimeout(round.id, round.my_turn);
+  };
+  paint();
+  olClockTimer = setInterval(paint, 250);
+}
+
+async function olClaimTimeout(roundId, mine) {
+  if (!G) return;
+  const now = Date.now();
+  if (now < G.claimAt) return;
+  G.claimAt = now + (mine ? 1200 : 2000);
+  if (mine) {
+    state.inputEnabled = false;
+    resetSlots();
+  }
+  try {
+    const ok = await sureDoldu(roundId);
+    if (ok) G.claimTries = 0;
+    else G.claimTries += 1;
+  } catch {
+    G.claimTries += 1;
+  }
+  olRefresh(0);
+}
+
+async function olApply(gs) {
+  if (!G) return;
+  await olLoadTitles(gs);
+  if (!G) return;
+  const prev = G.gs;
+  G.gs = gs;
+  if (!G.seenBoxes) G.seenBoxes = new Set((gs.box_openings || []).map((b) => b.round_id));
+  state.players = olBuildPlayers(gs);
+  state.length = gs.game.word_length;
+  state.matchStage = gs.game.match_stage;
+  state.optionalOpen = gs.game.optional_open;
+  if (G.holding || G.reveal || G.guessBusy) return;
+  // 1) Ekranda gösterilen tur bitti mi?
+  if (G.shownRoundId && (!gs.round || gs.round.id !== G.shownRoundId || gs.round.status !== "active")) {
+    const roundId = G.shownRoundId;
+    G.shownRoundId = null;
+    await olEndRound(roundId);
+    return;
+  }
+  olShowLatest(prev);
+}
+
+async function olEndRound(roundId) {
+  if (!G) return;
+  const game = G;
+  G.holding = true;
+  let info = null;
+  let list = [];
+  try {
+    [info, list] = await Promise.all([turBilgisi(roundId), turTahminleri(roundId)]);
+  } catch { /* yine de devam */ }
+  if (G !== game) return;
+  if (!info || info.status === "active") {
+    G.holding = false;
+    olShowLatest();
+    return;
+  }
+  state.guesses = olMapGuesses(list);
+  state.budget = state.budget || CONFIG.guessesPerWord;
+  state.secret = info.revealed_word || "";
+  state.round = info.round_no;
+  clearTimer();
+  clearInterval(olClockTimer);
+  state.inputEnabled = false;
+  state.screen = "game";
+  state.emojiOpen = false;
+  if (info.status === "solved") {
+    const solverIdx = info.solver_id === ON.uid ? 0 : 1;
+    state.players.forEach((p, i) => { p.solved = i === solverIdx; });
+    G.lastSolve = { roundId, solver: solverIdx, word: info.revealed_word, meaning: info.revealed_meaning, points: info.points_awarded };
+    state.secretReveal = chars(state.secret).length || state.length;
+    playChime();
+    render();
+    dustForFinder();
+    setTimeout(() => olAfterHold(game, "solved"), SOLVED_BOARD_MS);
+    return;
+  }
+  if (info.status === "exhausted") {
+    state.secretReveal = chars(state.secret).length || state.length;
+    state.mascotNote = "Tahmin eden çıkmadı";
+    render();
+    setTimeout(() => olAfterHold(game, "exhausted"), UNSOLVED_BOARD_MS);
+    return;
+  }
+  // abandoned: oyun bitti
+  G.holding = false;
+  olShowLatest();
+}
+
+function olAfterHold(game, kind) {
+  if (G !== game) return;
+  G.holding = false;
+  state.mascotNote = "";
+  state.secretReveal = 0;
+  clearDust();
+  if (kind === "solved" && G.lastSolve) G.solveScreen = G.lastSolve;
+  olFetch();
+}
+
+function olNewRoundView(gs) {
+  const round = gs.round;
+  const fresh = G.shownRoundNo !== round.round_no;
+  G.shownRoundId = round.id;
+  G.shownRoundNo = round.round_no;
+  G.solveScreen = null;
+  if (fresh) {
+    clearDust();
+    state.secretReveal = 0;
+    state.mascotNote = "";
+    state.secret = "";
+    resetSlots();
+  }
+  state.round = round.round_no;
+  state.budget = round.guess_budget;
+  state.guesses = olMapGuesses(gs.guesses);
+  state.turn = round.my_turn ? 0 : 1;
+  for (const p of state.players) p.solved = false;
+  const wasMine = state.inputEnabled && state.screen === "game";
+  state.inputEnabled = Boolean(round.my_turn) && round.status === "active" && !round.timeout_claimable;
+  state.thinking = false;
+  const deadline = round.turn_deadline ? Date.parse(round.turn_deadline) - G.offset : 0;
+  state.deadline = deadline;
+  if (state.inputEnabled && !wasMine) {
+    resetSlots();
+    state.turnHint = "Sıra sende";
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { state.turnHint = ""; document.querySelector(".turn-toast")?.remove(); }, 2200);
+  } else if (!state.inputEnabled && (wasMine || fresh)) {
+    state.turnHint = "Sıra rakipte";
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { state.turnHint = ""; document.querySelector(".turn-toast")?.remove(); }, 2200);
+  }
+  state.screen = "game";
+  render();
+  olStartClock();
+}
+
+function olShowLatest() {
+  if (!G?.gs) return;
+  const gs = G.gs;
+  // Yeni açılan kutu (rakip benim kutumu açtıysa) önce gösterilir.
+  const fresh = (gs.box_openings || []).find((b) => !G.seenBoxes.has(b.round_id));
+  if (fresh) {
+    G.seenBoxes.add(fresh.round_id);
+    if (fresh.opener_id !== ON.uid) {
+      const unlock = { solver: 1, box: fresh.box_index + 1, traitId: fresh.trait_id, label: traitLabel(fresh.trait_id), value: fresh.value };
+      state.justUnlocked = unlock;
+      state.aiBoxNote = (state.players[1]?.label || "Rakibin") + " bir kutunu açtı.";
+      G.reveal = true;
+      clearInterval(olClockTimer);
+      state.inputEnabled = false;
+      openReveal(unlock);
+      return;
+    }
+  }
+  if (gs.game.status === "finished" || gs.game.status === "cancelled") {
+    olShowFinale(gs);
+    return;
+  }
+  if (gs.pending_question) {
+    olShowQuestion(gs);
+    return;
+  }
+  const round = gs.round;
+  if (!round) {
+    state.olWait = { title: "Oyun hazırlanıyor…", body: "" };
+    state.screen = "owait";
+    render();
+    return;
+  }
+  if (round.status === "active") {
+    olNewRoundView(gs);
+    return;
+  }
+  if (round.status === "solved") {
+    const opened = (gs.box_openings || []).some((b) => b.round_id === round.id);
+    if (gs.box_open_pending) {
+      state.boxPicker = 0;
+      state.round = round.round_no;
+      state.players[0].solved = true;
+      state.screen = "boxes";
+      clearInterval(olClockTimer);
+      render();
+      return;
+    }
+    if (round.solver_id && round.solver_id !== ON.uid && !opened) {
+      const nick = state.players[1]?.label || "Rakibin";
+      const word = round.revealed_word || "";
+      state.olWait = { title: nick + " kelimeyi buldu", word, body: "Şimdi senin bir kutunu seçiyor…" };
+      state.screen = "owait";
+      clearInterval(olClockTimer);
+      render();
+      return;
+    }
+  }
+  state.olWait = { title: "Yeni kelime geliyor…", body: "" };
+  state.screen = "owait";
+  render();
+}
+
+function onlineWaitHTML() {
+  const w = state.olWait || {};
+  const meaning = w.word ? meaningOf(w.word) : "";
+  return '<section class="screen center" data-testid="owait">'
+    + (state.mode === "online" ? stageHTML(["Eşleşme", "Tur " + (state.round || 1)]) : "")
+    + '<h1>' + esc(w.title || "") + '</h1>'
+    + (w.word ? '<p class="round-word solve-word">' + esc(w.word) + '</p>' : "")
+    + (meaning ? '<p class="round-meaning">' + esc(w.word) + ': ' + esc(meaning) + '</p>' : "")
+    + (w.body ? '<p class="lead">' + esc(w.body) + '</p>' : "")
+    + (w.home ? '<button type="button" class="btn" data-action="home">Ana sayfa</button>' : '<button type="button" class="text-btn" data-action="ol-away">Oyunlar listesine dön</button>')
+    + '</section>';
+}
+
+// ---------- Hamleler ----------
+async function olSubmit() {
+  if (!G?.gs?.round || G.guessBusy) return;
+  const round = G.gs.round;
+  const word = typedWord();
+  if (chars(word).length !== state.length) {
+    state.notice = "Kelime " + state.length + " harf olmalı.";
+    state.shake = true;
+    render();
+    scheduleGuessToastHide();
+    return;
+  }
+  G.guessBusy = true;
+  state.inputEnabled = false;
+  try {
+    const rows = await tahminGonder(round.id, trUpper(word));
+    const res = Array.isArray(rows) ? rows[0] : rows;
+    state.guesses = [...state.guesses, { word: trUpper(word), marks: res?.marks || [], by: 0, solved: Boolean(res?.solved) }];
+    resetSlots();
+    state.guessFlip = true;
+    render();
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    await sleep(reduce ? 0 : 420);
+    state.guessFlip = false;
+  } catch (error) {
+    const msg = hataMetni(error);
+    G.guessBusy = false;
+    state.inputEnabled = true;
+    if (/not_your_turn|turn_expired|round_over/.test(String(error?.message))) {
+      state.notice = msg;
+      olRefresh(0);
+      return;
+    }
+    state.notice = msg;
+    state.shake = true;
+    render();
+    scheduleGuessToastHide();
+    return;
+  }
+  if (G) G.guessBusy = false;
+  olRefresh(0);
+}
+
+async function olPass() {
+  if (!G?.gs?.round || G.guessBusy || !state.inputEnabled) return;
+  G.guessBusy = true;
+  state.inputEnabled = false;
+  render();
+  try {
+    await pasGec(G.gs.round.id);
+  } catch (error) {
+    state.notice = hataMetni(error);
+  }
+  if (G) G.guessBusy = false;
+  olRefresh(0);
+}
+
+async function olPickBox(index) {
+  if (!G?.gs?.round || G.busyBox) return;
+  const rival = state.players[1];
+  if (!boxAllowed(rival, index)) return;
+  G.busyBox = true;
+  try {
+    const rows = await kutuAc(G.gs.round.id, index);
+    const res = Array.isArray(rows) ? rows[0] : rows;
+    G.seenBoxes.add(G.gs.round.id);
+    rival.opened = [...(rival.opened || []), index];
+    rival.profile.order[index] = res.trait_id;
+    rival.profile.values[res.trait_id] = res.value;
+    const unlock = { solver: 0, box: index + 1, traitId: res.trait_id, label: res.label, value: res.value };
+    state.justUnlocked = unlock;
+    state.aiBoxNote = "";
+    G.reveal = true;
+    openReveal(unlock);
+  } catch (error) {
+    state.notice = hataMetni(error);
+    olRefresh(0);
+  } finally {
+    if (G) G.busyBox = false;
+  }
+}
+
+function olAfterReveal() {
+  if (!G) return;
+  G.reveal = false;
+  state.aiBoxNote = "";
+  state.olWait = { title: "Yeni kelime geliyor…", body: "" };
+  state.screen = "owait";
+  render();
+  olRefresh(0);
+}
+
+async function olEmoji(emoji) {
+  if (!G?.gs || G.gs.game.status !== "active" || !EMOJIS.includes(emoji)) return;
+  showBubble(0, emoji);
+  state.sentFlash = emoji;
+  state.emojiOpen = false;
+  render();
+  try {
+    await emojiGonder(G.id, emoji);
+  } catch (error) {
+    state.notice = hataMetni(error);
+  }
+}
+
+// ---------- Sorular ----------
+function olShowQuestion(gs) {
+  const q = gs.pending_question;
+  clearInterval(olClockTimer);
+  clearTimer();
+  state.inputEnabled = false;
+  const same = state.question && state.question.id === q.id;
+  state.question = { kind: q.kind, step: q.step, id: q.id, answered: q.answered, answers: [null, null], aiPick: "evet", note: same ? state.question.note : "" };
+  state.askPlayer = 0;
+  state.screen = "question";
+  render();
+}
+
+async function olAnswer(yes) {
+  const q = state.question;
+  if (!G || !q?.id || q.answered || G.answering) return;
+  G.answering = true;
+  try {
+    await soruCevapla(q.id, yes);
+    q.answered = true;
+    q.note = "";
+  } catch (error) {
+    q.note = hataMetni(error);
+  } finally {
+    if (G) G.answering = false;
+  }
+  render();
+  olRefresh(0);
+}
+
+function onlineQuestionHTML() {
+  let html = questionHTML();
+  const q = state.question;
+  if (!q) return html;
+  const start = html.indexOf('<button type="button" class="btn" data-action="answer"');
+  const end = html.indexOf("</div>", start);
+  if (q.answered && start > 0 && end > start) {
+    html = html.slice(0, start) + '<p class="lead" data-testid="q-wait">Cevabın alındı. Rakibin cevabı bekleniyor…</p>' + html.slice(end);
+  } else if (q.note && end > 0) {
+    html = html.slice(0, end) + '<p class="notice" role="alert" data-testid="q-note">' + esc(q.note) + '</p>' + html.slice(end);
+  }
+  return html;
+}
+
+// ---------- Oyun sonu ----------
+function olShowFinale(gs) {
+  if (!G) return;
+  G.finished = true;
+  sessionStorage.removeItem(OL_ACTIVE_KEY);
+  clearInterval(olClockTimer);
+  clearTimer();
+  state.inputEnabled = false;
+  state.ended = true;
+  const outcome = gs.game.outcome;
+  state.outcome = { asked: gs.game.match_stage > 0 || outcome === "matched" || outcome === "not_matched", matched: outcome === "matched", online: outcome };
+  if (outcome === "abandoned" && !G.leftNote) {
+    const rival = olRival(gs);
+    if (rival?.left) G.leftNote = rival.nick + " oyundan çıktı.";
+    else if (olMe(gs)?.left) G.leftNote = "Oyundan çıktın.";
+    else {
+      turTahminleri(gs.round?.id).then((list) => {
+        const last = list[list.length - 1];
+        if (!G || !last || last.kind !== "timeout") return;
+        G.leftNote = last.user_id === ON.uid
+          ? "Üst üste 3 kez süren dolduğu için oyun bitti."
+          : (rival?.nick || "Rakibin") + " üst üste 3 kez süresini doldurdu. Oyun bitti.";
+        if (state.screen === "finale") render();
+      }).catch(() => {});
+    }
+  }
+  if (outcome === "matched" && !G.chatId) {
+    oyunSohbeti(G.id, G.rivalId || state.players[1]?.userId || null).then((chat) => {
+      if (!G || !chat) return;
+      G.chatId = chat.chatId;
+      G.chatClosed = chat.closed;
+    }).catch(() => {});
+  }
+  state.screen = "finale";
+  render();
+  olQueueGames(200);
+}
+
+function onlineFinaleExtra() {
+  if (state.mode !== "online" || !G) return "";
+  const outcome = state.outcome?.online;
+  if (G.leftNote) return '<p class="banner" data-testid="ol-left">' + esc(G.leftNote) + '</p>';
+  if (outcome === "blocked") return '<p class="banner">Bu oyun engelleme yüzünden kapandı.</p>';
+  if (outcome === "abandoned") return '<p class="banner">Oyun yarıda kaldı.</p>';
+  return "";
+}
+
+async function olRematch() {
+  if (!G?.gs) return;
+  const rival = olRival(G.gs);
+  if (!rival) return;
+  try {
+    const id = await davetGonder(rival.nick, G.gs.game.word_length, G.id, G.gs.game.turn_seconds || 60);
+    ON.waitInvite = id;
+    olCloseGame();
+    state.mode = null;
+    state.gamesTab = "davet";
+    state.gamesNote = "Tekrar oyun daveti gönderildi. " + rival.nick + " kabul edince oyun açılır.";
+    state.screen = "games";
+    render();
+    olLoadGames();
+  } catch (error) {
+    state.notice = hataMetni(error);
+    state.confirm = { kind: "info", title: "Davet gitmedi", body: hataMetni(error) };
+    render();
+  }
+}
+
+// ---------- Sohbet ----------
+async function olOpenChat() {
+  if (!G) return;
+  ON.unread.delete(G.id);
+  olAppBadge();
+  if (!G.chatId) {
+    try {
+      const chat = await oyunSohbeti(G.id, G.rivalId || state.players[1]?.userId || null);
+      if (chat) {
+        G.chatId = chat.chatId;
+        G.chatClosed = chat.closed;
+      }
+    } catch { /* aşağıda uyarı */ }
+  }
+  if (!state.chat) state.chat = { messages: [], warning: "", strikes: 0, mutedUntil: 0, draft: "", serial: 0, menu: false, blocked: false, reported: false };
+  state.chat.menu = false;
+  if (!G.chatId) state.chat.warning = "Sohbet şu an açılamadı. Biraz sonra yeniden dene.";
+  state.screen = "chat";
+  render();
+  await olLoadMessages();
+}
+
+async function olLoadMessages() {
+  if (!G?.chatId || !state.chat) return;
+  try {
+    const list = await mesajlar(G.chatId);
+    if (!G || !state.chat) return;
+    state.chat.messages = list.map((m) => ({ mine: m.sender_id === ON.uid, text: m.body, id: m.id }));
+    if (state.screen === "chat") {
+      state.chat.draft = document.getElementById("chat-input")?.value || state.chat.draft || "";
+      const focused = document.activeElement?.id === "chat-input";
+      render();
+      scrollChat();
+      if (focused) document.getElementById("chat-input")?.focus();
+    }
+  } catch { /* bir sonraki olayda yeniden denenir */ }
+}
+
+async function olChatSend(text) {
+  const chat = state.chat;
+  if (!G?.chatId || !chat) return;
+  chat.draft = "";
+  chat.warning = "";
+  chat.messages.push({ mine: true, text, pending: true });
+  render();
+  scrollChat();
+  document.getElementById("chat-input")?.focus();
+  try {
+    const verdict = await mesajGonder(G.chatId, text);
+    if (verdict === "abuse" || verdict === "contact" || verdict === "muted") {
+      chat.messages = chat.messages.filter((m) => !m.pending);
+      chat.warning = verdict === "contact"
+        ? "Bu mesaj gönderilmedi. Telefon, e-posta ve iletişim bilgisi paylaşılamaz."
+        : verdict === "muted" ? "Sohbetin bir süre kapalı. Biraz sonra yeniden yaz."
+        : "Bu mesaj gönderilmedi. Küfür, taciz, saldırı ve cinsel içerik yasak.";
+      render();
+      return;
+    }
+  } catch (error) {
+    chat.messages = chat.messages.filter((m) => !m.pending);
+    chat.warning = hataMetni(error);
+    render();
+    return;
+  }
+  olLoadMessages();
+}
+
+// ---------- Giriş, profil ve davet ----------
+function olNeedAuth(after) {
+  ON.pendingAuth = after;
+  state.notice = "";
+  state.draftEmail = state.draftEmail || "";
+  state.screen = "signup";
+  render();
+}
+
+function olAfterAuth() {
+  const after = ON.pendingAuth || { type: "invite" };
+  ON.pendingAuth = null;
+  if (after.type === "human") {
+    continueAfterAuth();
+    return;
+  }
+  if (!ON.profile || !ON.profileOk) {
+    const local = ON.profile ? olProfileToLocal() : loadProfile();
+    state.profileReturn = "online-" + (after.type || "invite");
+    state.profileSlot = "saved";
+    openDraft(local);
+    state.draftNick = ON.profile?.nick || local?.nick || "";
+    state.draftBirth = ON.profile?.birth_date || state.draftBirth || "";
+    state.screen = state.draftNick ? "profile" : "nick";
+    render();
+    return;
+  }
+  olGoAfter(after.type);
+  setTimeout(olMaybeAskPush, 600);
+}
+
+function olGoAfter(type) {
+  state.notice = "";
+  setTimeout(olMaybeAskPush, 600);
+  if (type === "games") {
+    state.screen = "games";
+    state.gamesTab = "davet";
+    render();
+    olLoadGames();
+    return;
+  }
+  if (type === "settings") {
+    state.screen = "settings";
+    render();
+    return;
+  }
+  state.pendingMode = "invite";
+  state.screen = "invite";
+  render();
+}
+
+function olAgeOf(birth) {
+  const d = new Date(birth + "T00:00:00");
+  if (Number.isNaN(d.getTime())) return -1;
+  const now = new Date();
+  let age = now.getFullYear() - d.getFullYear();
+  const m = now.getMonth() - d.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age -= 1;
+  return age;
+}
+
+function olBirthMax() {
+  const now = new Date();
+  const y = now.getFullYear() - 18;
+  return y + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+}
+
+function olBirthFieldHTML() {
+  if (!olSignedIn() || state.profileSlot === 1) return "";
+  const locked = Boolean(ON.profile?.birth_date);
+  const value = ON.profile?.birth_date || state.draftBirth || "";
+  return '<div class="field on"><label for="f-dogum">Doğum tarihi</label>'
+    + '<input id="f-dogum" type="date" min="1926-01-01" value="' + esc(value) + '"' + (locked ? " disabled" : "") + '>'
+    + '<p class="fine">' + (locked ? "Doğum tarihi değiştirilemez." : "Oyun 18 yaşından büyükler içindir. Yaşın bu tarihten hesaplanır.") + '</p>'
+    + '<label class="check"><input type="checkbox" id="adult"' + (state.draftAdult || locked ? " checked" : "") + '><span>Doğum tarihimin doğru olduğunu ve 18 yaşından büyük olduğumu beyan ederim. Bu bir kimlik doğrulaması değildir.</span></label></div>';
+}
+
+async function olSaveProfile(profile) {
+  const birthEl = document.getElementById("f-dogum");
+  const birth = ON.profile?.birth_date || String(birthEl?.value || state.draftBirth || "").trim();
+  state.draftBirth = birth;
+  const fail = (text) => {
+    state.notice = text;
+    const notice = document.getElementById("form-notice");
+    if (notice) notice.textContent = text;
+    else render();
+  };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) return fail("Doğum tarihini seç.");
+  const age = olAgeOf(birth);
+  if (age < 18) return fail("Oyuna yalnızca 18 yaşından büyükler katılabilir.");
+  if (age > 100) return fail("Doğum tarihini kontrol et.");
+  profile.values.yas = String(Math.min(99, age));
+  if (ON.busy) return;
+  ON.busy = true;
+  fail("Kaydediliyor…");
+  try {
+    await profilKaydet({
+      uid: ON.uid, nick: profile.nick, birthDate: birth, consent: true,
+      order: profile.order, values: profile.values, exists: Boolean(ON.profile),
+    });
+    const mine = await profilim(ON.uid);
+    ON.profile = mine.profile;
+    ON.traits = mine.traits;
+    ON.profileOk = Boolean(ON.profile && ON.profile.share_consent_at && olReqTraitsOk());
+    saveShareConsent();
+  } catch (error) {
+    ON.busy = false;
+    const text = hataMetni(error);
+    if (/nick/.test(String(error?.message)) || /profiles_nick_key_uq/.test(String(error?.message))) {
+      state.notice = text;
+      state.screen = "nick";
+      render();
+      return;
+    }
+    return fail(text);
+  }
+  ON.busy = false;
+  saveProfile(profile);
+  state.notice = "";
+  const ret = String(state.profileReturn || "");
+  if (ret.startsWith("online-")) {
+    olGoAfter(ret.slice(7));
+    return;
+  }
+  state.screen = state.profileReturn === "length" ? "length" : "home";
+  render();
+}
+
+async function olSendInvite(nick) {
+  if (ON.busy) return;
+  ON.busy = true;
+  state.notice = "Davet gönderiliyor…";
+  render();
+  try {
+    const len = [5, 6, 7, 8].includes(state.inviteLength) ? state.inviteLength : 5;
+    const id = await davetGonder(nick, len, null, olInviteSeconds());
+    ON.waitInvite = id;
+    state.draftInvite = "";
+    state.notice = "Davet gönderildi. " + nick + " kabul edince oyun burada açılır.";
+    olLoadGames();
+  } catch (error) {
+    state.notice = hataMetni(error);
+  } finally {
+    ON.busy = false;
+  }
+  render();
+}
+
+async function olRespond(id, accept) {
+  const rec = ON.games.find((game) => "srv:" + game.id === id);
+  if (!rec?.invite) return;
+  try {
+    if (accept) {
+      await davetCevapla(rec.invite.id, true);
+      olOpenGame(rec.id);
+      olLoadGames();
+      return;
+    }
+    if (rec.invite.to_user === ON.uid) await davetCevapla(rec.invite.id, false);
+    else await davetGeriAl(rec.invite.id);
+    state.gamesNote = accept ? "" : "Davet kaldırıldı.";
+  } catch (error) {
+    state.gamesNote = hataMetni(error);
+  }
+  await olLoadGames();
+  render();
+}
+
+async function olDeleteAccount() {
+  try {
+    await hesabiSil();
+  } catch (error) {
+    state.confirm = { kind: "info", title: "Hesap silinemedi", body: hataMetni(error) };
+    render();
+    return false;
+  }
+  if (G) olCloseGame();
+  birak();
+  await cikisYap();
+  ON.uid = null;
+  ON.profile = null;
+  ON.traits = [];
+  ON.games = [];
+  return true;
+}
+
+async function olSignOut() {
+  if (G) olCloseGame();
+  birak();
+  await cikisYap();
+  ON.uid = null;
+  ON.profile = null;
+  ON.traits = [];
+  ON.games = [];
+  localStorage.removeItem("oyunAdi.account.v1");
+  goHome();
+}
+
+function olLeaveScreen() {
+  // Oyun sunucuda sürer; yalnızca ekrandan çıkılır.
+  olCloseGame();
+  state.mode = null;
+  state.confirmQuit = false;
+  state.gamesTab = "aktif";
+  state.screen = "games";
+  render();
+  olLoadGames();
+}
+
+async function olLeaveGame() {
+  if (!G) return;
+  const id = G.id;
+  try {
+    await oyundanCik(id);
+  } catch { /* liste yine yenilenir */ }
+  olLeaveScreen();
+}
+
+async function olOpenSavedChat(id) {
+  await olOpenGame(id);
+  if (!G) return;
+  G.fromList = true;
+  if (G.gs?.game?.outcome === "matched") olOpenChat();
+}
+
+async function olRematchFrom(rec) {
+  try {
+    const id = await davetGonder(rec.rivalNick, rec.length || 5, rec.id, rec.turnSeconds || 60);
+    ON.waitInvite = id;
+    state.gamesTab = "davet";
+    state.gamesNote = "Davet gönderildi. " + rec.rivalNick + " kabul edince oyun açılır.";
+  } catch (error) {
+    state.gamesNote = hataMetni(error);
+  }
+  await olLoadGames();
+  render();
+}
+
+
+// =====================================================================
+// v51: Süre modları (Canlı / Yazışmalı) ve bildirimler
+// =====================================================================
+const OL_MODES = [[60, "Canlı (60 sn)"], [43200, "Yazışmalı 12 saat"], [86400, "Yazışmalı 24 saat"]];
+
+function olInviteSeconds() {
+  return [60, 43200, 86400].includes(state.inviteSeconds) ? state.inviteSeconds : 60;
+}
+
+function olModeShort(sec) {
+  if (sec === 43200) return "Yazışmalı · 12 sa";
+  if (sec === 86400) return "Yazışmalı · 24 sa";
+  return "Canlı · 60 sn";
+}
+
+function olModeText(sec) {
+  if (sec === 43200) return "Yazışmalı · her hamle 12 saat";
+  if (sec === 86400) return "Yazışmalı · her hamle 24 saat";
+  return "Canlı · her tahmin 60 sn";
+}
+
+function olModeHelp(sec) {
+  if (sec === 60) return "Canlı: ikiniz de aynı anda uygulamadasınız. Her tahmin için 60 saniye var.";
+  const h = sec === 43200 ? 12 : 24;
+  return "Yazışmalı: aynı anda çevrimiçi olmanız gerekmez. Her hamle için " + h + " saat var. Süre dolunca sıra rakibe geçer. Üst üste 3 kez süresi dolan oyunu bırakmış sayılır.";
+}
+
+// 60 sn'ye kadar saniye; uzun sürelerde "45 dk", "11 sa 20 dk".
+function olTimerText(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  if (s < 100) return String(s);
+  if (s < 3600) return Math.ceil(s / 60) + " dk";
+  const h = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  return h + " sa" + (h < 10 && mins ? " " + mins + " dk" : "");
+}
+
+// ---------- Rozet ve uygulama içi uyarı ----------
+function olBadgeCount() {
+  if (!olSignedIn()) return 0;
+  const recs = olRecords();
+  return recs.filter((game) => game.status === "invite" && game.dir === "in").length
+    + recs.filter((game) => game.status === "open" && game.yourTurn).length
+    + ON.unread.size;
+}
+
+function olAppBadge() {
+  try {
+    const n = olBadgeCount();
+    if (n && navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {});
+    else if (!n && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+  } catch { /* desteklenmiyor */ }
+}
+
+let olToastTimer = 0;
+function olToast(text, open) {
+  let el = document.getElementById("ol-toast");
+  if (!el) {
+    el = document.createElement("button");
+    el.type = "button";
+    el.id = "ol-toast";
+    el.className = "ol-toast";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    el.setAttribute("data-testid", "ol-toast");
+    el.addEventListener("click", () => {
+      el.hidden = true;
+      const go = el._open;
+      el._open = null;
+      if (go) go();
+    });
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el._open = open || null;
+  el.hidden = false;
+  clearTimeout(olToastTimer);
+  olToastTimer = setTimeout(() => { el.hidden = true; }, 6000);
+}
+
+function olViewing(gameId) {
+  return Boolean(G && G.id === gameId && state.mode === "online" && !["home", "games", "invite", "settings", "newgame"].includes(state.screen));
+}
+
+function olGoGames(tab) {
+  if (G && !G.finished && state.mode === "online") olLeaveScreen();
+  state.screen = "games";
+  state.gamesTab = tab;
+  state.gamesTabPicked = true;
+  render();
+  olLoadGames();
+}
+
+function olDiffGames(prev) {
+  for (const rec of ON.games) {
+    const before = prev.get(rec.id);
+    if (olViewing(rec.id)) continue;
+    const nick = rec.rivalNick || "Rakibin";
+    if (!before && rec.status === "invite" && rec.invite?.to_user === ON.uid && rec.invite?.status === "pending") {
+      olToast(nick + " seni oyuna davet etti.", () => olGoGames("davet"));
+    } else if (before?.status === "invite" && rec.status === "active" && rec.invite?.from_user === ON.uid) {
+      if (ON.waitInvite === rec.id && ["invite", "games", "home"].includes(state.screen)) continue; // zaten açılıyor
+      olToast(nick + " davetini kabul etti. Oyun başladı.", () => olOpenGame(rec.id));
+    } else if (before && rec.outcome === "matched" && before.outcome !== "matched") {
+      olToast(nick + " ile eşleştiniz. Sohbet açıldı.", () => olOpenSavedChat(rec.id));
+    } else if (before?.status === "active" && rec.status === "active" && !olMyTurn(before) && olMyTurn(rec)) {
+      olToast(nick + " hamlesini yaptı. Sıra sende.", () => olOpenGame(rec.id));
+    }
+  }
+}
+
+async function olMessageToast(row) {
+  if (!row?.chat_id || !row.sender_id || row.sender_id === ON.uid) return;
+  if (state.screen === "chat" && G?.chatId === row.chat_id) return;
+  let gameId = null;
+  try { gameId = await sohbetinOyunu(row.chat_id); } catch { /* yok say */ }
+  if (!gameId) return;
+  ON.unread.add(gameId);
+  olAppBadge();
+  const rec = ON.games.find((game) => game.id === gameId);
+  olToast((rec?.rivalNick || "Rakibin") + " sana mesaj yazdı.", () => olOpenSavedChat(gameId));
+  if (["home", "games"].includes(state.screen) && !state.confirm) render();
+}
+
+// Bildirime dokunulunca açılacak yer: ?oyun=<id>[&sohbet=1] ya da ?ac=davet
+function olOpenFromUrl(href) {
+  let u;
+  try { u = new URL(href, location.href); } catch { return false; }
+  const game = u.searchParams.get("oyun");
+  const open = u.searchParams.get("ac");
+  if (!game && !open) return false;
+  try { history.replaceState(null, "", location.pathname); } catch { /* yok say */ }
+  if (!olSignedIn()) return false;
+  if (open === "davet") {
+    olGoGames("davet");
+    return true;
+  }
+  if (/^[0-9a-f-]{36}$/i.test(game || "")) {
+    olLoadGames();
+    if (u.searchParams.get("sohbet")) olOpenSavedChat(game);
+    else olOpenGame(game);
+    return true;
+  }
+  return false;
+}
+
+// ---------- Web push ----------
+let olSwReg = null;
+const PUSH_ASKED_KEY = "lafolur.bildirimSoruldu.v1";
+const IOS_PUSH_TEXT = "iPhone'da bildirim için önce Safari'de Paylaş düğmesine, sonra “Ana Ekrana Ekle”ye dokun. Laf Olur'u ana ekrandaki simgeden açınca Ayarlar'dan bildirimleri açabilirsin.";
+
+function olPushSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+function olIsIOS() {
+  return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+function olStandalone() {
+  return Boolean(window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true);
+}
+function olPushOn() {
+  return ON.profile?.settings?.push !== false;
+}
+function olPushChecked() {
+  return olPushOn() && olPushSupported() && Notification.permission === "granted";
+}
+function olPushNote() {
+  if (olIsIOS() && !olStandalone()) return "iPhone'da önce Safari'de Paylaş > “Ana Ekrana Ekle”.";
+  if (!olPushSupported()) return "Bu tarayıcı bildirimleri desteklemiyor.";
+  if (Notification.permission === "denied") return "Tarayıcı izni kapalı; site ayarlarından açabilirsin.";
+  return "";
+}
+
+async function olSwInit() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    olSwReg = await navigator.serviceWorker.register("sw.js?v=51", { scope: "./" });
+  } catch {
+    olSwReg = null;
+  }
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    const msg = event.data || {};
+    if (msg.type === "lafolur-push") {
+      // Uygulama açıkken: anlık bağlantı zaten haber verir; bağlantı kopuksa bildirimi burada göster.
+      if (ON.rt !== "SUBSCRIBED" && msg.data?.body) olToast(msg.data.body, () => olOpenFromUrl(msg.data.url || ""));
+      olLoadGames();
+    } else if (msg.type === "lafolur-open") {
+      olOpenFromUrl(msg.url || "");
+    }
+  });
+}
+
+function olB64ToU8(b64) {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+function olMaybeAskPush() {
+  if (!olSignedIn() || !ON.profileOk || state.confirm || !sunucuHazir()) return;
+  if (localStorage.getItem(PUSH_ASKED_KEY)) return;
+  if (olIsIOS() && !olStandalone()) {
+    localStorage.setItem(PUSH_ASKED_KEY, "ios");
+    state.confirm = { kind: "info", title: "Bildirimler", body: IOS_PUSH_TEXT, yesLabel: "Tamam", noLabel: "" };
+    render();
+    return;
+  }
+  if (!olPushSupported() || Notification.permission !== "default") return;
+  localStorage.setItem(PUSH_ASKED_KEY, "1");
+  state.confirm = {
+    kind: "push-ask",
+    title: "Bildirimleri açalım mı?",
+    body: "Rakibin hamlesini yaptığında, sana davet geldiğinde, davetin kabul edildiğinde ve yeni mesajda haber verelim. Mesajın içeriği bildirimde görünmez. İstediğin zaman Ayarlar'dan kapatabilirsin.",
+    yesLabel: "Bildirimleri aç",
+    noLabel: "Şimdi değil",
+  };
+  render();
+}
+
+async function olSubscribe() {
+  const reg = olSwReg || (await navigator.serviceWorker.ready);
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: olB64ToU8(VAPID_PUBLIC) });
+  await bildirimKaydet(sub);
+  return sub;
+}
+
+async function olSetPushSetting(on) {
+  if (!ON.profile) return;
+  const settings = { ...(ON.profile.settings || {}), push: on };
+  await ayarlariKaydet(ON.uid, settings);
+  ON.profile.settings = settings;
+}
+
+async function olEnablePush() {
+  if (olIsIOS() && !olStandalone()) return olInfo("Bildirimler", IOS_PUSH_TEXT);
+  if (!olPushSupported()) return olInfo("Bildirimler", "Bu tarayıcı bildirimleri desteklemiyor.");
+  try {
+    let perm = Notification.permission;
+    if (perm === "default") perm = await Notification.requestPermission();
+    if (perm !== "granted") return olInfo("Bildirimler kapalı", "Bildirim izni verilmedi. İzni tarayıcının site ayarlarından açabilirsin.");
+    await olSubscribe();
+    if (!olPushOn()) await olSetPushSetting(true);
+    olToast("Bildirimler açık.");
+  } catch (error) {
+    olInfo("Bildirimler", hataMetni(error));
+  }
+  if (state.screen === "settings") render();
+}
+
+async function olTogglePush(on) {
+  if (on) return olEnablePush();
+  try {
+    await olSetPushSetting(false);
+    olToast("Bildirimler kapandı.");
+  } catch (error) {
+    olInfo("Bildirimler", hataMetni(error));
+  }
+  if (state.screen === "settings") render();
+}
+
+// İzin daha önce verildiyse aboneliği tazele (tarayıcı uç noktayı değiştirmiş olabilir).
+async function olRefreshPush() {
+  try {
+    if (!olPushSupported() || Notification.permission !== "granted" || !olPushOn()) return;
+    await olSubscribe();
+  } catch { /* sessiz */ }
+}
+
+function olInfo(title, body) {
+  state.confirm = { kind: "info", title, body, yesLabel: "Tamam", noLabel: "" };
+  render();
 }
 
 boot();

@@ -1,23 +1,34 @@
 {
+  "id": "/",
   "name": "Laf Olur",
   "short_name": "Laf Olur",
-  "start_url": "./",
+  "description": "İki kişilik Türkçe kelime oyunu. El âlem ne der?",
+  "start_url": "./?kaynak=ana-ekran",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#F7F6FA",
   "theme_color": "#1B2A4A",
   "lang": "tr",
+  "dir": "ltr",
   "icons": [
     {
-      "src": "assets/logo/icon-192.png",
+      "src": "assets/logo/lafolur-icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/logo/icon-512.png",
+      "src": "assets/logo/lafolur-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "assets/logo/lafolur-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
