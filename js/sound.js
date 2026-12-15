@@ -2,11 +2,80 @@ import { loadSettings } from "./storage.js?v=30";
 
 let audioCtx = null;
 
-export function unlockAudio() {
+// v56: iPhone'da uygulama arka plana gecince ses baglami 'interrupted' olur ya da kapanir ('closed').
+// Durum 'running' degilse her zaman resume() denenir; kapaliysa ya da resume reddedilirse
+// yeni AudioContext acilir ve kutu zili yeniden yuklenir.
+function makeCtx() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  if (!audioCtx) audioCtx = new Ctx();
-  if (audioCtx.state === "suspended") audioCtx.resume();
+  if (!Ctx) return null;
+  try {
+    audioCtx = new Ctx();
+  } catch {
+    audioCtx = null;
+  }
+  return audioCtx;
+}
+
+let recreating = false;
+function recreateCtx() {
+  if (recreating) return;
+  recreating = true;
+  setTimeout(() => { recreating = false; }, 300);
+  const old = audioCtx;
+  audioCtx = null;
+  if (old && old.state !== "closed") {
+    try { old.close(); } catch { /* zaten kapali */ }
+  }
+  boxBellBuffer = null;
+  boxBellLoading = null;
+  const ctx = makeCtx();
+  if (ctx) {
+    if (ctx.state !== "running") {
+      try { Promise.resolve(ctx.resume()).catch(() => {}); } catch { /* sonraki dokunus */ }
+    }
+    loadBoxBell();
+  }
+}
+
+export function unlockAudio() {
+  if (!audioCtx) {
+    if (!makeCtx()) return;
+    loadBoxBell();
+  }
+  const ctx = audioCtx;
+  if (!ctx) return;
+  if (ctx.state === "closed") {
+    recreateCtx();
+    return;
+  }
+  if (ctx.state !== "running") {
+    let p;
+    try {
+      p = ctx.resume();
+    } catch {
+      recreateCtx();
+      return;
+    }
+    Promise.resolve(p).then(() => {
+      if (audioCtx !== ctx || ctx.state === "running") return;
+      // Sayfa gorunur olunca (dokunus olmadan) resume calismayabilir; o zaman sonraki dokunus dener.
+      const ua = navigator.userActivation;
+      const gesture = ua ? ua.isActive : true;
+      if (ctx.state === "closed" || gesture) recreateCtx();
+    }).catch(() => {
+      if (audioCtx === ctx) recreateCtx();
+    });
+  }
+}
+
+if (typeof document !== "undefined") {
+  const onTouch = () => unlockAudio();
+  document.addEventListener("pointerdown", onTouch, { passive: true, capture: true });
+  document.addEventListener("touchend", onTouch, { passive: true, capture: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") unlockAudio();
+  });
+  window.addEventListener("pageshow", () => unlockAudio());
 }
 
 function soundOn() {
