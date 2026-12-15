@@ -355,7 +355,7 @@ p { margin: 0 0 10px; }
   font-weight: 800;
 }
 
-input[type="text"], select {
+input[type="text"], input[type="email"], select {
   width: 100%;
   min-height: 48px;
   border-radius: 14px;
@@ -2454,3 +2454,11 @@ html.in-game .screen-game,
 .chat-screen { padding-top: calc(env(safe-area-inset-top, 0px) + 12px); }
 .surprise { padding-top: calc(env(safe-area-inset-top, 0px) + 16px); }
 .ol-toast { top: calc(env(safe-area-inset-top, 0px) + 12px); }
+
+/* v54: klavye açıkken (iPhone) uygulama görünür alana sabitlenir; sayfa kaymaz, üst boşluk oluşmaz */
+html.kb-open, html.kb-open body { height: var(--vvh); min-height: 0; overflow: hidden; }
+html.kb-open body { position: fixed; top: 0; left: 0; right: 0; width: 100%; transform: translateY(var(--vvtop, 0px)); }
+html.kb-open #app { height: var(--vvh); min-height: 0; overflow: hidden; }
+html.kb-open .screen { height: var(--vvh); max-height: var(--vvh); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 10px; padding-bottom: 10px; }
+html.kb-open .chat-screen { overflow: hidden; }
+html.kb-open .chat-list { min-height: 0; }

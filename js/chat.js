@@ -166,7 +166,73 @@ const CONTACT_WORDS = [
   "adresim", "kullaniciadim", "hesabim",
 ];
 
+// v54: iletişim / buluşma / flört engeli. Hepsi CONTACT_FILTER bayrağına bağlıdır (ileride ücretli abonelikte kapatılabilir).
+// Küfür, taciz ve cinsellik filtresi (abuseCheck) bu bayraktan bağımsız, her zaman açıktır.
+// Kökler, sadeleştirilmiş metinde (Türkçe harfler Latin harfe, rakam hileleri harfe, harf dışı her şey tek boşluğa) kelime başından aranır; ekli halleri de yakalanır.
+let contactFilterOn = true;
+export function setContactFilter(on) { contactFilterOn = on !== false; }
+export function contactFilterEnabled() { return contactFilterOn; }
+const CONTACT_PATTERNS = [
+  /\be\s*posta/,
+  /\be\s*mail/,
+  /\bmail/,
+  /\bgmail/,
+  /\bhotmail/,
+  /\boutlook/,
+  /\btelefon/,
+  /\btel\s*no\b/,
+  /\btel\s*numara/,
+  /\bnumara/,
+  /\bcep(?!he)/,
+  /\bceb(?:im|in|ine|inden|ini|ime)\b/,
+  /\biletisim/,
+  /\bhaberles/,
+  /\bgorus(?!um|un\b|u\b|ler)/,
+  /\bbulus/,
+  /\bulas/,
+  /\b[wv]h?atsap/,
+  /\bwhats\s*app/,
+  /\bwp\b/,
+  /\binsta(?!l)/,
+  /\btelegram/,
+  /\bsnap\s*chat/,
+  /\bface\s*book/,
+  /\btik\s*tok/,
+  /\btwitter/,
+  /\bdiscord/,
+  /\badres/,
+  /\bara\s+beni\b/,
+  /\bbeni\s+ara\b/,
+  /\barar\s*misin/,
+  /\byaz\s+bana\b/,
+  /\bbana\s+yaz\b/,
+  /\bsev(?!iye|ap|in|k|imli)/,
+  /\bask(?:im|in|a|i|la|tan|lar|ina|ini|ima)?\b/,
+  /\basig/,
+  /\basik\b/,
+  /\bbebeg/,
+  /\bop(?:uyor|uc|eri|eyi|eli|ucem|ucez|tum|tun|mek|uyom)/,
+];
+const CONTACT_SPACED = ["whatsapp", "instagram", "telegram", "snapchat", "facebook", "tiktok", "twitter", "hotmail", "gmail", "outlook", "eposta", "email", "telefon", "iletisim"];
+
+function contactNorm(text) {
+  return fold(text, { leet: false }).replace(/[0134578]/g, (d) => ({ "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b" })[d]).replace(/[^a-z]+/g, " ").trim();
+}
+
+function contactExtraCheck(text) {
+  const norm = contactNorm(text);
+  if (CONTACT_PATTERNS.some((re) => re.test(norm))) return true;
+  // Harfleri tek tek ayrılmış yazımlar: "w h a t s a p p", "i.n.s.t.a.g.r.a.m"
+  const joined = norm.replace(/ /g, "");
+  if (CONTACT_SPACED.some((term) => joined.includes(term))) {
+    const singles = norm.split(" ").filter((part) => part.length === 1).length;
+    if (singles >= 3) return true;
+  }
+  return false;
+}
+
 export function contactCheck(text) {
+  if (!contactFilterOn) return false;
   const raw = String(text ?? "");
   const lower = lowerTr(raw);
   // E-posta, internet adresi, @kullanıcı adı
@@ -202,7 +268,7 @@ export function contactCheck(text) {
   if (/\b(sifir|0)\s*(bes|5)\s*(\d|yuz|bes|dort|uc|iki|bir|alti|yedi|sekiz|dokuz)/.test(folded)) return true;
   const words = fold(raw).split(/[^a-z]+/).filter(Boolean);
   if (words.some((word) => CONTACT_WORDS.includes(word))) return true;
-  return false;
+  return contactExtraCheck(text);
 }
 
 // "ok" | "abuse" | "contact" | "empty"

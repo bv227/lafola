@@ -41,14 +41,14 @@ import { colorById, loadColorId, opponentOf, PLAYER_COLORS, saveColorId } from "
 import { clearDust, dustForBox, dustForFinder } from "./dust.js?v=30";
 import { recordLoss, recordWin, scoreOf } from "./scores.js?v=30";
 import { playBox, stopBox, playChime, playClear, playDelete, playKey, unlockAudio } from "./sound.js?v=48";
-import { aiReply, checkMessage } from "./chat.js?v=50";
+import { aiReply, checkMessage } from "./chat.js?v=54";
 import {
   baglantiKaydi, birak, cikisYap, davetCevapla, davetGeriAl, davetGonder, dinle, emojiGonder, engelle, hataMetni,
   hesabiSil, kodGonder, koduOnayla, kutuAc, kutuBasliklari, mesajGonder, mesajlar, oturum, oturumDegisince,
   oyunDurumu, oyundanCik, oyunlarim, oyunSohbeti, pasGec, profilim, profilKaydet, sikayetEt, soruCevapla,
   sunucuHazir, sureDoldu, tahminGonder, turBilgisi, turTahminleri,
   VAPID_PUBLIC, bildirimKaydet, ayarlariKaydet, sohbetinOyunu,
-} from "./sunucu.js?v=53";
+} from "./sunucu.js?v=54";
 import { chars, KEYBOARD_F, KEYBOARD_Q, LETTERS, trUpper } from "./turkish.js?v=30";
 import { commonWords, dictionaryReady, ingestMeanings, ingestWords, isValidWord, meaningOf, openerFor, wordsOf } from "./words.js?v=30";
 
@@ -161,8 +161,12 @@ const state = {
   gamesTab: "aktif",
 };
 
-// 5 ve 10 zorunlu kutuda "Tanışmak ister misin?" sorulur.
+// v54: "Tanışmak ister misin?" 1. kez: biri 5 zorunlu kutu açınca YA DA 5. tur bitince (hangisi önce).
+// 2. kez: biri 10 zorunlu kutunun hepsini açınca YA DA 10. tur bitince (hangisi önce). 3. soru: isteğe bağlı kutular.
+// "Tur" = üstteki "Tur N" sayacı (online: rounds.round_no). Biten tur sayısı = en son biten turun numarası.
 const MEET_FIRST_AT = 5;
+const MEET_FIRST_ROUND = 5;
+const MEET_SECOND_ROUND = 10;
 const CHAT_MUTE_SECONDS = 60;
 
 function colorAttr(player) {
@@ -305,7 +309,7 @@ function restoreFormFocus() {
   const el = document.getElementById(focus.id);
   // Selects are not refocused: on phones, focusing a select can reopen its picker.
   if (!el || !el.matches("input, textarea")) return;
-  el.focus();
+  el.focus({ preventScroll: true });
   if (typeof focus.start === "number" && typeof el.setSelectionRange === "function") {
     try { el.setSelectionRange(focus.start, focus.end); } catch { /* some input types reject a range */ }
   }
@@ -1018,6 +1022,7 @@ function rulesHTML() {
     <h1>Kurallar</h1>
     ${HOME_LEAD.map((line) => `<p>${esc(line)}</p>`).join("")}
     <p>Kelimeyi bulan, rakibin kapalı bir kutusunu seçer. Her özellik bir kutudur. Bir oyuncunun bütün kutuları açılınca oyun biter. Oyunu bitir dersen oyun daha erken biter.</p>
+    <p>“Tanışmak ister misin?” ilk kez biri 5 zorunlu kutu açınca ya da 5. tur bitince sorulur. Eşleşme olmazsa ve ikiniz de devam ederseniz, ikinci kez biri 10 zorunlu kutuyu açınca ya da 10. tur bitince sorulur. İkiniz de evet derseniz eşleşirsiniz.</p>
     ${colorHelpHTML()}
     <div class="nav-row">
       <button type="button" class="text-btn" data-action="back">Geri</button>
@@ -1743,9 +1748,14 @@ function mostRequiredOpened() {
   return Math.max(0, ...state.players.map((player) => requiredOpened(player)));
 }
 
-function pendingQuestion() {
-  if (state.matchStage === 0 && mostRequiredOpened() >= MEET_FIRST_AT) return { kind: "meet", step: 1 };
-  if (state.matchStage <= 1 && state.players.some((player) => requiredTotal(player) > 0 && requiredOpened(player) >= requiredTotal(player))) {
+function anyRequiredAllOpen() {
+  return state.players.some((player) => requiredTotal(player) > 0 && requiredOpened(player) >= requiredTotal(player));
+}
+
+// finishedRounds: biten turların sayısı (bir tur az önce bittiyse state.round). Bilinmiyorsa 0: yalnızca kutu sayısına bakılır.
+function pendingQuestion(finishedRounds = 0) {
+  if (state.matchStage === 0 && (mostRequiredOpened() >= MEET_FIRST_AT || finishedRounds >= MEET_FIRST_ROUND)) return { kind: "meet", step: 1 };
+  if (state.matchStage <= 1 && (anyRequiredAllOpen() || finishedRounds >= MEET_SECOND_ROUND)) {
     return { kind: "meet", step: 2 };
   }
   if (state.matchStage === 2 && state.optionalOpen && allBoxesOpened()) return { kind: "meet", step: 3 };
@@ -1774,7 +1784,7 @@ function askQuestion(question) {
 }
 
 function afterReveal() {
-  const question = pendingQuestion();
+  const question = pendingQuestion(state.round);
   if (question) {
     askQuestion(question);
     return;
@@ -1789,7 +1799,7 @@ const QUESTION_TEXT = {
   },
   continue: {
     title: "Oyuna devam etmek istiyor musunuz?",
-    body: "Bu sefer eşleşme olmadı. İkiniz de evet derseniz oyun sürer. Kalan zorunlu kutular açılınca aynı soru yeniden gelir.",
+    body: "Bu sefer eşleşme olmadı. İkiniz de evet derseniz oyun sürer. 10. tur bitince ya da zorunlu kutuların hepsi açılınca aynı soru yeniden gelir.",
   },
   warn: {
     title: "Eşleşme olmadığı için oyun sona erecektir. Devam etmek istiyor musunuz?",
@@ -1799,8 +1809,8 @@ const QUESTION_TEXT = {
 
 function questionStage(question) {
   if (question.kind !== "meet") return question.kind === "continue" ? "Devam" : "Son şans";
-  if (question.step === 1) return `${MEET_FIRST_AT} zorunlu kutu açıldı`;
-  if (question.step === 2) return "Zorunlu kutular açıldı";
+  if (question.step === 1) return mostRequiredOpened() >= MEET_FIRST_AT ? `${MEET_FIRST_AT} zorunlu kutu açıldı` : `${MEET_FIRST_ROUND}. tur bitti`;
+  if (question.step === 2) return anyRequiredAllOpen() ? "Zorunlu kutular açıldı" : `${MEET_SECOND_ROUND}. tur bitti`;
   return "Son soru";
 }
 
@@ -1895,7 +1905,7 @@ function resolveQuestion(question) {
   state.question = null;
   if (question.kind === "warn") {
     state.optionalOpen = true;
-    const next = pendingQuestion();
+    const next = pendingQuestion(state.round);
     if (next) {
       askQuestion(next);
       return;
@@ -2013,14 +2023,14 @@ function onChatSend(event) {
     }
     chat.warning = "Bu mesaj gönderilmedi. Küfür, taciz, saldırı ve cinsel içerik yasak.";
     render();
-    document.getElementById("chat-input")?.focus();
+    document.getElementById("chat-input")?.focus({ preventScroll: true });
     return;
   }
   if (verdict === "contact") {
     chat.draft = "";
-    chat.warning = "Bu mesaj gönderilmedi. Telefon, e-posta ve iletişim bilgisi paylaşılamaz.";
+    chat.warning = "Bu mesaj gönderilmedi. Telefon, e-posta, iletişim bilgisi, buluşma ve flört içerikli mesajlar şimdilik gönderilemez.";
     render();
-    document.getElementById("chat-input")?.focus();
+    document.getElementById("chat-input")?.focus({ preventScroll: true });
     return;
   }
   if (state.mode === "online") {
@@ -2032,7 +2042,7 @@ function onChatSend(event) {
   chat.messages.push({ mine: true, text });
   render();
   scrollChat();
-  document.getElementById("chat-input")?.focus();
+  document.getElementById("chat-input")?.focus({ preventScroll: true });
   if (state.players[1]?.ai) {
     const serial = chat.serial++;
     const token = state.token;
@@ -2491,6 +2501,11 @@ function holdUnsolvedBoard() {
       finishMatch();
       return;
     }
+    const question = pendingQuestion(state.round);
+    if (question) {
+      askQuestion(question);
+      return;
+    }
     state.round += 1;
     startRound();
   }, UNSOLVED_BOARD_MS);
@@ -2516,7 +2531,7 @@ function onSolveNext() {
   if (winner >= 0) {
     const closed = allowedClosed(state.players[1 - winner]);
     if (closed.length === 0) {
-      showRound();
+      afterReveal();
       return;
     }
     if (state.players[winner].ai) {
@@ -4678,7 +4693,7 @@ async function olLoadMessages() {
       const focused = document.activeElement?.id === "chat-input";
       render();
       scrollChat();
-      if (focused) document.getElementById("chat-input")?.focus();
+      if (focused) document.getElementById("chat-input")?.focus({ preventScroll: true });
     }
   } catch { /* bir sonraki olayda yeniden denenir */ }
 }
@@ -4691,13 +4706,13 @@ async function olChatSend(text) {
   chat.messages.push({ mine: true, text, pending: true });
   render();
   scrollChat();
-  document.getElementById("chat-input")?.focus();
+  document.getElementById("chat-input")?.focus({ preventScroll: true });
   try {
     const verdict = await mesajGonder(G.chatId, text);
     if (verdict === "abuse" || verdict === "contact" || verdict === "muted") {
       chat.messages = chat.messages.filter((m) => !m.pending);
       chat.warning = verdict === "contact"
-        ? "Bu mesaj gönderilmedi. Telefon, e-posta ve iletişim bilgisi paylaşılamaz."
+        ? "Bu mesaj gönderilmedi. Telefon, e-posta, iletişim bilgisi, buluşma ve flört içerikli mesajlar şimdilik gönderilemez."
         : verdict === "muted" ? "Sohbetin bir süre kapalı. Biraz sonra yeniden yaz."
         : "Bu mesaj gönderilmedi. Küfür, taciz, saldırı ve cinsel içerik yasak.";
       render();
@@ -5134,7 +5149,7 @@ function olPushNote() {
 async function olSwInit() {
   if (!("serviceWorker" in navigator)) return;
   try {
-    olSwReg = await navigator.serviceWorker.register("sw.js?v=53", { scope: "./" });
+    olSwReg = await navigator.serviceWorker.register("sw.js?v=54", { scope: "./" });
   } catch {
     olSwReg = null;
   }
@@ -5230,6 +5245,46 @@ async function olRefreshPush() {
 function olInfo(title, body) {
   state.confirm = { kind: "info", title, body, yesLabel: "Tamam", noLabel: "" };
   render();
+}
+
+// v54: iPhone klavyesi açılınca ekran kaymasın. iOS, odaklanan alanı görünür yapmak için sayfayı kaydırır ve
+// görünür alan (visualViewport) küçülür; sabit yüksekliği 100dvh olan ekran aşağıda kalır. Klavye açıkken uygulamayı
+// görünür alana sabitleriz (html.kb-open + --vvh/--vvtop); kapalıyken hiçbir şey değişmez.
+const OL_TEXT_TYPES = new Set(["text", "email", "search", "tel", "url", "password", "number"]);
+let olVvBase = 0;
+function olTypingEl() {
+  const a = document.activeElement;
+  if (!a || a === document.body) return null;
+  if (a.tagName === "TEXTAREA") return a.readOnly || a.disabled ? null : a;
+  if (a.tagName === "INPUT" && OL_TEXT_TYPES.has((a.getAttribute("type") || "text").toLowerCase()) && !a.readOnly && !a.disabled) return a;
+  return null;
+}
+function olFitViewport() {
+  const vv = window.visualViewport;
+  const root = document.documentElement;
+  if (!vv) return;
+  const typing = olTypingEl();
+  if (!typing) olVvBase = Math.max(window.innerHeight, vv.height);
+  const base = olVvBase || window.innerHeight;
+  const open = !!typing && base - vv.height > 100;
+  root.style.setProperty("--vvh", Math.round(vv.height) + "px");
+  root.style.setProperty("--vvtop", Math.round(vv.offsetTop) + "px");
+  const was = root.classList.contains("kb-open");
+  root.classList.toggle("kb-open", open);
+  if (open) {
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    if (!was || typing.dataset.vvSeen !== "1") {
+      typing.dataset.vvSeen = "1";
+      try { typing.scrollIntoView({ block: typing.closest(".chat-screen") ? "nearest" : "center" }); } catch { /* eski tarayıcı */ }
+    }
+  }
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", olFitViewport);
+  window.visualViewport.addEventListener("scroll", olFitViewport);
+  document.addEventListener("focusin", () => { olFitViewport(); setTimeout(olFitViewport, 120); setTimeout(olFitViewport, 400); });
+  document.addEventListener("focusout", () => { setTimeout(olFitViewport, 60); setTimeout(olFitViewport, 350); });
+  window.addEventListener("orientationchange", () => setTimeout(olFitViewport, 300));
 }
 
 boot();
